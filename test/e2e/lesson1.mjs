@@ -14,5 +14,7 @@ await pg.locator('.palette button', { hasText: '점검 스위치' }).click(); aw
 const h = async (sel) => { const r = await pg.locator(sel).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2] }
 const [x1, y1] = await h('.react-flow__handle.source'), [x2, y2] = await h('.react-flow__handle.target'); await pg.mouse.move(x1, y1); await pg.mouse.down(); await pg.mouse.move((x1 + x2) / 2, y1 + 5, { steps: 5 }); await pg.mouse.move(x2, y2, { steps: 5 }); await pg.mouse.up(); await pg.waitForTimeout(300); await shot('4logic')
 if (!await B('다음').isEnabled()) errs.push('선 연결 실패'); console.log('연결 확인', await B('다음').isEnabled()); await B('다음').click(); await B('운전').click(); await B('켜기').click(); await pg.waitForTimeout(700); await B('끄기').click(); await pg.waitForTimeout(700); await shot('5result'); await B('마치기').click()
+await B('혼자 만들기 시작').click(); await pg.getByLabel('DI 00', { exact: true }).selectOption('SS2.x'); await B('왜?').first().click(); await pg.waitForTimeout(200); await shot('13com'); await B('2 로직').click(); await B('과정 목록').click(); await shot('14back'); await B('← 돌아가기').click()
+if (await B('2 로직').getAttribute('aria-pressed') !== 'true' || !await pg.locator('.palette', { hasText: '원격 스위치' }).count()) errs.push('돌아가기 후 작업이 유지되지 않음'); await B('따라 만들기').click()
 console.log('따라 완료', await pg.getByText('따라 만들기를 마쳤습니다').count())
 console.log('오류', errs); await b.close(); if (errs.length) process.exit(1)

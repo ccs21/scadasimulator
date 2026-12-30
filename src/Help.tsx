@@ -29,6 +29,21 @@ export function Timing({ type }: { type: string }) {
     {[0, 1, 2, 3, 4, 5, 6].map(t => <text key={t} x={50 + t * 50} y={rows.length * 34 + 16} textAnchor="middle" className="tk">{t}초</text>)}
   </svg><figcaption>{s.time ? '설정 시간이 1초일 때입니다.' : type.endsWith('TRIG') ? '출력은 한 스캔(0.1초) 동안만 켜집니다.' : '위는 입력, 아래는 출력입니다. 올라간 부분이 ON입니다.'}</figcaption></figure>
 }
+/** COM 결선 원리 그림: 전기가 흐르는 길을 +24V에서 0V까지 그린다. */
+export function ComFigure() {
+  const row = (y: number, t: string, l: string, r: string, dev: 'sw' | 'lamp') => <g>
+    <text x="4" y={y - 34} className="ct">{t}</text>
+    <rect x={dev === 'sw' ? 170 : 78} y={y - 24} width="96" height="48" rx="4" className="cm" /><text x={dev === 'sw' ? 218 : 126} y={y - 9} textAnchor="middle">{dev === 'sw' ? '입력 모듈' : '출력 모듈'}</text>
+    <path d={`M44 ${y + 8} H${dev === 'sw' ? 84 : 112}`} className="cw" /><path d={`M${dev === 'sw' ? 108 : 140} ${y + 8} H${dev === 'sw' ? 204 : 208}`} className="cw" /><path d={`M${dev === 'sw' ? 232 : 232} ${y + 8} H298`} className="cw" />
+    {dev === 'sw' ? <><path d={`M84 ${y + 8} L107 ${y + 5} M108 ${y + 1} V${y + 8}`} className="cw" /><text x="96" y={y + 26} textAnchor="middle">스위치</text><rect x="204" y={y + 1} width="28" height="14" className="cd" /><text x="218" y={y + 12} textAnchor="middle" className="tk">감지</text></>
+      : <><path d={`M112 ${y + 8} L139 ${y + 5} M140 ${y + 1} V${y + 8}`} className="cw" /><circle cx="220" cy={y + 8} r="12" className="cd" /><path d={`M212 ${y} l16 16 M228 ${y} l-16 16`} className="cx" /><text x="220" y={y + 34} textAnchor="middle">표시등</text></>}
+    <text x="4" y={y + 12} className="cp">+24V</text><text x="304" y={y + 12} className="c0">0V</text>
+    <text x={dev === 'sw' ? 166 : 60} y={y - 1} textAnchor={dev === 'sw' ? 'end' : 'middle'} className="cl">{l}</text><text x={dev === 'sw' ? 284 : 190} y={y - 1} textAnchor="middle" className="cl">{r}</text>
+    <path d={`M280 ${y + 4} l7 4 l-7 4 z`} className="ca" /><path d={`M${dev === 'sw' ? 66 : 62} ${y + 4} l7 4 l-7 4 z`} className="ca" />
+  </g>
+  return <figure className="comfig"><svg viewBox="0 0 334 196" role="img" aria-label="입력은 24V가 스위치와 DI 단자를 지나 COM에서 0V로, 출력은 24V가 COM으로 들어가 DO 단자와 표시등을 지나 0V로 흐른다">
+    {row(56, '입력: 전기가 COM으로 나간다', 'DI', 'COM', 'sw')}{row(152, '출력: 전기가 COM으로 들어온다', 'COM', 'DO', 'lamp')}</svg><figcaption>전기는 왼쪽 +24V에서 오른쪽 0V로 흐릅니다. COM이 놓인 자리가 입력과 출력에서 서로 반대입니다.</figcaption></figure>
+}
 function Demo({ type }: { type: string }) {
   const s = BLOCKS[type], [v, setV] = useState(() => s.ports.map(() => false)), [st, setSt] = useState(newState)
   if (s.time || type.endsWith('TRIG') || !s.out || !s.ports.length) return null
@@ -50,7 +65,7 @@ export function Help({ topic, setTopic, close }: { topic: string; setTopic: (t: 
   return <aside className="help" aria-label="도움말"><header><b>도움말</b>{k !== 'home' && <button onClick={() => go('home')}>목차</button>}<button onClick={close} aria-label="도움말 닫기">닫기</button></header>
     <input type="search" placeholder="예: 정지 우선, 공통선, TON" value={q} onChange={e => setQ(e.target.value)} aria-label="도움말 검색" />
     <div className="hbody">{f ? <><p className="dim">{hits.length}개 찾음</p><ul className="toc">{hits.map(([t, n, kind]) => <L key={t} t={t}>{n} <small>{kind}</small></L>)}</ul></>
-      : k === 'b' && BLOCKS[id] ? <BlockPage type={id} /> : k === 'g' && g ? <article><h3>{g.title}</h3><Md text={g.body} /></article>
+      : k === 'b' && BLOCKS[id] ? <BlockPage type={id} /> : k === 'g' && g ? <article><h3>{g.title}</h3>{id === 'com' && <ComFigure />}<Md text={g.body} /></article>
       : k === 'c' && c ? <article><h3>{id} {c.title}</h3><h4>원인</h4><p>{c.cause}</p><h4>해결 방법</h4><p>{c.fix}</p></article>
       : k === 'l' ? <article><pre className="lic">{notices}</pre></article>
       : k === 't' ? <article><h3>용어</h3><dl>{[...GLOSSARY].sort((a, b) => +(b[0] === id) - +(a[0] === id)).map(([n, e, d]) => <div key={n} className={n === id ? 'hl' : ''}><dt>{n} <small>{e}</small></dt><dd>{d}</dd></div>)}</dl></article>

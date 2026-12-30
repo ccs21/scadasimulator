@@ -19,3 +19,5 @@ button[aria-pressed=true]{background:var(--pri);color:#fff;border-color:var(--pr
 @media(max-width:1700px){.row{position:relative}.help{position:absolute;right:0;top:0;bottom:0;z-index:20;box-shadow:-4px 0 14px #0003}}
 @media(max-width:1250px){.insp{width:170px}.palette{width:170px}.guide{width:270px}.result{grid-template-columns:230px minmax(0,1fr)}.why{grid-column:1/-1;border-left:0;border-top:1px solid var(--ln);max-height:190px}}
 .lic{white-space:pre-wrap;font-size:12px}
+.back{display:flex;gap:12px;align-items:center;background:var(--pan);border:1px solid var(--pri);border-radius:8px;padding:10px 14px;margin-bottom:18px}.whycom{padding:2px 8px}
+.comfig .cm{fill:#eef4f7;stroke:#82929a}.comfig .cw{fill:none;stroke:#127a43;stroke-width:2.4}.comfig .cd{fill:#fff;stroke:#1c2529;stroke-width:1.4}.comfig .cx{stroke:#1c2529;stroke-width:1.4}.comfig .ca{fill:#127a43}.comfig .ct{font-weight:700;font-size:12px}.comfig .cp{fill:#b3261e;font-weight:700}.comfig .c0{fill:#0b5c7a;font-weight:700}.comfig .cl{font-weight:700;font-size:10px}

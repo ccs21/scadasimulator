@@ -43,6 +43,7 @@ export function parseProject(s: string): Project {
 function App() {
   const [at, setAt] = useState<{ l?: Lesson; ph: Phase } | null>(null)
   const works = useRef(new Map<string, Work>()), [, draw] = useReducer((x: number) => x + 1, 0)
+  const [last, setLast] = useState<{ l?: Lesson; ph: Phase } | null>(null)
   const [screen, setScreen] = useState<Screen>('wiring'), [help, setHelp] = useState<string | null>(null), [sel, setSel] = useState<string[]>([]), [focus, setFocus] = useState<string>()
   const [running, setRunning] = useState(false), [speed, setSpeed] = useState(1), [testing, setTesting] = useState(false), [msg, setMsg] = useState(''), [passed, setPassed] = useState<string[]>([])
   const sim = useRef(new Sim(emptyProject())), rel = useRef<Record<string, number>>({}), script = useRef<Case['acts']>([]), tag = useRef(''), dirty = useRef(false), file = useRef<HTMLInputElement>(null)
@@ -114,6 +115,7 @@ function App() {
   const helpEl = help !== null && <Help topic={help} setTopic={setHelp} close={() => setHelp(null)} />
   if (!at || !work) return <div className="shell"><header className="top"><h1>데이터센터 자동제어 교육 시뮬레이터 <small>v{version}</small></h1><span className="grow" /><button onClick={() => setHelp('g:start')}>도움말 (F1)</button></header>
     <div className="row"><main className="home">
+      {last && <div className="back"><button className="primary" autoFocus onClick={() => setAt(last)}>← 돌아가기</button><span>하던 과정: <b>{last.l ? `${last.l.no}. ${last.l.title}, ${PHASE[last.ph]}` : '프리모드'}</b></span></div>}
       <p className="lead">결선하고, 로직을 만들고, 동작을 확인합니다. 처음이면 과정 1의 따라 만들기부터 시작하세요.</p>
       {LESSONS.map(l => <section key={l.id} className="course"><div className="cn">{l.no}</div><div><h2>{l.title}</h2><p>{l.goal}</p></div><div className="phases">{(['follow', 'solo', 'review'] as Phase[]).map(ph => <button key={ph} onClick={() => enter(l, ph)}>{passed.includes(`${l.id}:${ph}`) && <b>✓ </b>}{PHASE[ph]}</button>)}</div></section>)}
       <section className="course free"><div className="cn">∞</div><div><h2>프리모드</h2><p>설비를 골라 원하는 로직을 자유롭게 만듭니다. 운전 중에도 고칠 수 있습니다.</p></div><div className="phases"><button onClick={() => enter(undefined, 'free')}>시작</button></div></section>
@@ -121,7 +123,7 @@ function App() {
     </main>{helpEl}</div></div>
 
   return <div className="shell">
-    <header className="top"><button onClick={() => { setRunning(false); setHelp(null); setAt(null) }}>과정 목록</button><h1>{at.l ? `${at.l.no}. ${at.l.title}` : '프리모드'}</h1>
+    <header className="top"><button onClick={() => { setRunning(false); setHelp(null); setMsg(''); if (testing) { setTesting(false); reset() } setLast(at); setAt(null) }}>과정 목록</button><h1>{at.l ? `${at.l.no}. ${at.l.title}` : '프리모드'}</h1>
       {at.l && <nav className="seg" aria-label="학습 단계">{(['follow', 'solo', 'review'] as Phase[]).map(ph => <button key={ph} aria-pressed={at.ph === ph} onClick={() => enter(at.l, ph)}>{PHASE[ph]}</button>)}</nav>}
       <span className="grow" /><button onClick={() => undo(-1)} disabled={!work.past.length} title="Ctrl+Z">되돌리기</button><button onClick={() => undo(1)} disabled={!work.next.length} title="Ctrl+Y">다시 하기</button>
       <button onClick={save}>저장</button><button onClick={() => file.current?.click()}>열기</button><input ref={file} type="file" accept=".json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = '' }} /><button onClick={openHelp}>도움말 (F1)</button></header>
@@ -132,9 +134,9 @@ function App() {
       {screen === 'wiring' && <button className={testing ? 'warn' : ''} onClick={() => { const v = !testing; setTesting(v); reset(!v); setRunning(v); setSpeed(1) }}>{testing ? '통전 시험 끝내기' : '통전 시험 시작'}</button>}
       <span className="msg" role="status">{msg}</span></div>
     <div className="row">
-      {at.l ? <Guide l={at.l} ph={at.ph} work={work} setWork={setWork} sim={s} screen={screen} go={go} change={change} replay={replay} markPass={() => markPass(key)} enter={enter} setMsg={setMsg} /> : <Equip p={p} change={change} />}
+      {at.l ? <Guide l={at.l} ph={at.ph} work={work} setWork={setWork} sim={s} screen={screen} go={go} change={change} replay={replay} markPass={() => markPass(key)} enter={enter} setMsg={setMsg} openHelp={setHelp} /> : <Equip p={p} change={change} />}
       <main className="main">
-        {screen === 'wiring' && <Wiring p={p} change={change} locked={locked} sim={s} testing={testing} press={press} draw={draw} />}
+        {screen === 'wiring' && <Wiring p={p} change={change} locked={locked} sim={s} testing={testing} press={press} draw={draw} why={() => setHelp('g:com')} />}
         {screen === 'logic' && <div className="logic"><Palette p={p} add={add} locked={locked} /><div className="canvas"><Flow key={key} p={p} sim={s} live={s.started && s.logicOn} sel={sel} focus={focus} bad={new Set(issues.filter(i => i.level === '오류' && i.node).map(i => i.node!))} readOnly={locked} onSel={setSel} onChange={change} onDrop={add} />
           {!p.nodes.length && <div className="empty">왼쪽 목록에서 블록을 누르거나 끌어다 놓으세요.</div>}</div><Inspector p={p} sel={sel} change={change} remove={remove} locked={locked} openHelp={t => setHelp('b:' + t)} /></div>}
         {screen === 'result' && <Result p={p} sim={s} press={press} draw={draw} show={id => { setSel([id]); setFocus(`${id}#${Date.now()}`); go('logic') }} />}
@@ -149,13 +151,13 @@ function Issues({ list, pick }: { list: Issue[]; pick: (i: Issue) => void }) {
   return <details className="issues" open={bad > 0}><summary>점검 결과: 오류 {bad}건, 주의 {list.filter(i => i.level === '주의').length}건, 참고 {list.filter(i => i.level === '참고').length}건</summary><ul>{list.map((i, k) => <li key={k}><button className="link" onClick={() => pick(i)}><b className={'lv ' + (i.level === '오류' ? 'e' : i.level === '주의' ? 'w' : '')}>{i.level}</b> {i.msg}</button></li>)}{!list.length && <li>발견된 문제가 없습니다.</li>}</ul></details>
 }
 
-function Wiring({ p, change, locked, sim, testing, press, draw }: { p: Project; change: Change; locked: boolean; sim: Sim; testing: boolean; press: (k: string, v: boolean) => void; draw: () => void }) {
+function Wiring({ p, change, locked, sim, testing, press, draw, why }: { why: () => void; p: Project; change: Change; locked: boolean; sim: Sim; testing: boolean; press: (k: string, v: boolean) => void; draw: () => void }) {
   const sigs = signals(p)
   const setCh = (ch: string, id: string) => change(p => { const w = { ...p.wiring }; if (id) w[ch] = id; else delete w[ch]; return { ...p, wiring: w } })
   const mod = (d: 'DI' | 'DO') => {
     const comOk = d === 'DI' ? p.com.DI === 'N24' : p.com.DO === 'P24'
     return <section className="module"><header><b>{d === 'DI' ? '입력 모듈 DI 16점' : '출력 모듈 DO 16점'}</b><small>{d === 'DI' ? '현장에서 PLC로' : 'PLC에서 현장으로'}</small></header>
-      <div className={`ch com ${comOk ? 'ok' : ''}`}><span className="term">COM</span><Wire kind="com" on={comOk} /><select disabled={locked} aria-label={`${d} 공통선`} value={p.com[d]} onChange={e => { const v = e.target.value as Com; change(p => ({ ...p, com: { ...p.com, [d]: v } })) }}><option value="none">연결 안 함</option><option value="P24">+24V</option><option value="N24">0V</option></select></div>
+      <div className={`ch com ${comOk ? 'ok' : ''}`}><span className="term">COM</span><Wire kind="com" on={comOk} /><select disabled={locked} aria-label={`${d} 공통선`} value={p.com[d]} onChange={e => { const v = e.target.value as Com; change(p => ({ ...p, com: { ...p.com, [d]: v } })) }}><option value="none">연결 안 함</option><option value="P24">+24V</option><option value="N24">0V</option></select><button className="whycom" onClick={why}>왜?</button></div>
       {channels(d).map(ch => {
         const id = p.wiring[ch], g = sigs.find(s => s.id === id), c = g && contactOf(p, g), on = testing && (d === 'DI' ? !!id && !!g && g.spec.dir === 'DI' && !!sim.di[id] : !!id && !!sim.dout[id])
         return <div className={`ch ${id ? 'used' : ''}`} key={ch}><i className={on ? 'lamp on' : 'lamp'} title={on ? 'ON' : 'OFF'} /><span className="term">{chName(ch)}</span><Wire kind={!g ? '' : g.spec.dir === 'DO' ? 'load' : c!} on={on} />
@@ -225,14 +227,14 @@ function Equip({ p, change }: { p: Project; change: Change }) {
     <h4>예제로 시작</h4><p className="dim">지금 작업을 예제로 바꿉니다. 되돌리기를 누르면 돌아옵니다.</p>{LESSONS.map(l => <button key={l.id} onClick={() => change(() => l.solo.answer())}>{l.title}</button>)}<button onClick={() => change(() => emptyProject())}>모두 비우기</button></aside>
 }
 
-function Guide({ l, ph, work, setWork, sim, screen, go, change, replay, markPass, enter, setMsg }: { l: Lesson; ph: Phase; work: Work; setWork: (w: Partial<Work>) => void; sim: Sim; screen: Screen; go: (s: Screen) => void; change: Change; replay: (c: Case) => void; markPass: () => void; enter: (l: Lesson, ph: Phase) => void; setMsg: (s: string) => void }) {
+function Guide({ l, ph, work, setWork, sim, screen, go, change, replay, markPass, enter, setMsg, openHelp }: { openHelp: (t: string) => void; l: Lesson; ph: Phase; work: Work; setWork: (w: Partial<Work>) => void; sim: Sim; screen: Screen; go: (s: Screen) => void; change: Change; replay: (c: Case) => void; markPass: () => void; enter: (l: Lesson, ph: Phase) => void; setMsg: (s: string) => void }) {
   const steps = l.follow.steps, i = work.step, st = steps[i], live = ph === 'follow' && !!st && st.done(work.p, sim), ok = live || work.latched.includes(i)
   useEffect(() => { if (live && st.screen === 'result' && !work.latched.includes(i)) setWork({ latched: [...work.latched, i] }) })
   const grade = (cs: Case[]) => { const r = cs.map(c => runCase(work.p, c)); setWork({ results: r }); if (r.every(x => x.ok)) markPass() }
   const Res = ({ cs }: { cs: Case[] }) => work.results ? <><p className={work.results.every(r => r.ok) ? 'good' : 'poor'}>{work.results.filter(r => r.ok).length} / {cs.length}개 통과</p>{cs.map((c, k) => <div key={c.name} className="case"><b className={work.results![k].ok ? 'good' : 'poor'}>{work.results![k].ok ? '통과' : '실패'}</b> <b>{c.name}</b><p>{c.make}: {c.expect}</p>{!work.results![k].ok && <><p>{work.results![k].detail}</p><button onClick={() => replay(c)}>이 상황 재현</button></>}</div>)}</> : null
   if (ph === 'follow') return <aside className="guide">{i === 0 && <p>{l.follow.intro}</p>}
     <ol className="prog">{steps.map((x, k) => <li key={k} className={k === i ? 'cur' : k < i ? 'fin' : ''}><button className="link" disabled={k > i} onClick={() => setWork({ step: k })}>{k < i ? '✓ ' : ''}{x.title}</button></li>)}</ol>
-    {st ? <div className="step"><small>{i + 1} / {steps.length}단계</small><h3>{st.title}</h3>{screen !== st.screen && <button className="primary" onClick={() => go(st.screen)}>{SCREENS.find(s => s[0] === st.screen)![1]} 화면으로 이동</button>}<ol>{st.todo.map(t => <li key={t}>{t}</li>)}</ol><h4>왜 하나요?</h4><p>{st.why}</p>
+    {st ? <div className="step"><small>{i + 1} / {steps.length}단계</small><h3>{st.title}</h3>{screen !== st.screen && <button className="primary" onClick={() => go(st.screen)}>{SCREENS.find(s => s[0] === st.screen)![1]} 화면으로 이동</button>}<ol>{st.todo.map(t => <li key={t}>{t}</li>)}</ol><h4>왜 하나요?</h4><p>{st.why}</p>{st.help && <button onClick={() => openHelp(st.help!)}>그림으로 자세히 보기</button>}
       <p className={ok ? 'good' : 'dim'} role="status">{ok ? '확인했습니다. 다음으로 넘어가세요.' : '아직 완료되지 않았습니다. 맞게 하면 자동으로 확인됩니다.'}</p><div className="btns"><button disabled={!i} onClick={() => setWork({ step: i - 1 })}>이전</button><button className="primary" disabled={!ok} onClick={() => { setWork({ step: i + 1 }); if (i + 1 < steps.length) go(steps[i + 1].screen); else markPass() }}>{i + 1 < steps.length ? '다음' : '마치기'}</button></div></div>
       : <div className="step"><h3>따라 만들기를 마쳤습니다</h3><p>이제 안내 없이 직접 만들어 보세요.</p><button className="primary" onClick={() => enter(l, 'solo')}>혼자 만들기 시작</button></div>}
     <details><summary>막혔을 때</summary><p>완성된 예제를 불러옵니다. 지금 작업은 되돌리기로 돌아올 수 있습니다.</p><button onClick={() => change(() => l.follow.answer())}>완성된 예제 보기</button></details></aside>

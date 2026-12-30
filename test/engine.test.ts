@@ -31,3 +31,12 @@ describe('설명', () => {
   it('되먹임이 있어도 모든 블록을 한 번씩 실행', () => { const p = LESSONS[2].follow.answer(); expect(new Set(new Sim(p).seq).size).toBe(p.nodes.length) })
 })
 void BLOCKS
+
+it('과정 3 결과 단계를 안내대로 하면 차례로 완료', () => {
+  const l = LESSONS[2], p = l.follow.answer(), s = new Sim(p), r = l.follow.steps.filter(x => x.screen === 'result').map(x => x.done)
+  const tap = (k: string) => { s.op(k, true); s.run(500); s.op(k, false); s.run(500) }
+  s.step(); tap('PB1.on'); s.run(4000); expect(r.map(f => f(p, s))).toEqual([true, false, false])
+  tap('PB2.on'); s.op('MF1.nofb', true); tap('PB1.on'); s.run(16000); expect(s.energized('MF1.y')).toBe(false); s.op('MF1.nofb', false); tap('PB3.on'); expect(r.map(f => f(p, s))).toEqual([true, true, false])
+  tap('PB1.on'); s.op('LK1.on', true); s.run(1000); expect(s.energized('MF1.y')).toBe(true); s.op('LK1.on', false); s.run(1000); expect(s.energized('BZ1.y')).toBe(true); tap('PB3.on'); expect(r.map(f => f(p, s))).toEqual([true, true, true])
+})
+it('따라 만들기 안내가 다른 과정을 가리키지 않음', () => { for (const l of LESSONS) for (const x of l.follow.steps) expect(x.todo.join() + x.why).not.toMatch(/과정 \d/) })
