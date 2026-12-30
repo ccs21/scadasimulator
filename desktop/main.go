@@ -37,9 +37,10 @@ const (
 )
 
 var (
-	user32   = windows.NewLazySystemDLL("user32.dll")
-	comdlg32 = windows.NewLazySystemDLL("comdlg32.dll")
-	proc     = func(n string) *windows.LazyProc { return user32.NewProc(n) }
+	user32            = windows.NewLazySystemDLL("user32.dll")
+	comdlg32          = windows.NewLazySystemDLL("comdlg32.dll")
+	shCreateMemStream = windows.NewLazySystemDLL("shlwapi.dll").NewProc("SHCreateMemStream")
+	proc              = func(n string) *windows.LazyProc { return user32.NewProc(n) }
 
 	defWindowProc, destroyWindow, postMessage, postQuit = proc("DefWindowProcW"), proc("DestroyWindow"), proc("PostMessageW"), proc("PostQuitMessage")
 	setWindowPos, getDpiForWindow                       = proc("SetWindowPos"), proc("GetDpiForWindow")
@@ -139,6 +140,9 @@ func run(dir, tmp string) int {
 	view = edge.NewChromium()
 	view.DataPath = dir
 	view.AdditionalBrowserArgs = []string{"--no-first-run", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-features=msSmartScreenProtection"}
+	if port, err := strconv.Atoi(os.Getenv("SCADA_TEST_PORT")); err == nil { // 자동 시험 전용
+		view.AdditionalBrowserArgs = append(view.AdditionalBrowserArgs, "--remote-debugging-port="+strconv.Itoa(port))
+	}
 	view.SetErrorCallback(func(err error) { fail("화면을 만들 수 없습니다.\n" + err.Error()) })
 	view.MessageCallback = onMessage
 	view.ProcessFailedCallback = func(*edge.ICoreWebView2, *edge.ICoreWebView2ProcessFailedEventArgs) {
@@ -279,9 +283,26 @@ func serve(req *edge.ICoreWebView2WebResourceRequest, args *edge.ICoreWebView2We
 		body, code, reason, head = page, 200, "OK", "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store"
 	}
 	if r, err := view.Environment().CreateWebResourceResponse(body, code, reason, head); err == nil {
-		args.PutResponse(r)
+		setBody(r, body)
+		err = args.PutResponse(r)
 		r.Release()
+		log.Print(uri, " ", code, " ", err)
+	} else {
+		log.Print(uri, " ", err)
 	}
+}
+
+// setBody 는 ICoreWebView2WebResourceResponse::put_Content(표의 4번)를 부른다.
+// 라이브러리 v1.0.23의 CreateWebResourceResponse 는 본문을 빠뜨리는 버그가 있어 직접 넣는다.
+func setBody(r *edge.ICoreWebView2WebResourceResponse, body []byte) {
+	stream, _, _ := shCreateMemStream.Call(uintptr(unsafe.Pointer(&body[0])), uintptr(len(body)))
+	if stream == 0 {
+		return
+	}
+	vtbl := *(**[5]uintptr)(unsafe.Pointer(r))
+	syscall.SyscallN(vtbl[4], uintptr(unsafe.Pointer(r)), stream)
+	com := *(**[3]uintptr)(*(*unsafe.Pointer)(unsafe.Pointer(&stream)))
+	syscall.SyscallN(com[2], stream) // Release
 }
 
 func onMessage(m string, _ *edge.ICoreWebView2, _ *edge.ICoreWebView2WebMessageReceivedEventArgs) {

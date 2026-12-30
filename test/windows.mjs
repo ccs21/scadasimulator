@@ -11,7 +11,7 @@ const until = async (f, ms = 15000) => { for (const e = Date.now() + ms; Date.no
 const ps = s => execFileSync('powershell', ['-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8;' + s], { encoding: 'utf8' }).trim()
 const files = () => { const m = new Map(), walk = d => { let l = []; try { l = readdirSync(d, { withFileTypes: true }) } catch { return } for (const e of l) { const p = join(d, e.name); if (e.isDirectory()) { m.set(p, 0); walk(p) } else try { m.set(p, statSync(p).mtimeMs) } catch { } } }; walk(process.env.APPDATA); walk(process.env.LOCALAPPDATA); walk(join(process.env.USERPROFILE, 'AppData', 'LocalLow')); return m }
 const reg = () => new Set(execFileSync('reg', ['query', 'HKCU\\Software', '/s'], { encoding: 'utf8', maxBuffer: 5e8 }).split(/\r?\n/).filter(l => l.startsWith('HKEY')))
-const start = port => spawn(EXE, { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: port ? `--remote-debugging-port=${port}` : '' }, stdio: 'ignore' })
+const start = port => spawn(EXE, { env: { ...process.env, SCADA_TEST_PORT: port ? `${port}` : '' }, stdio: 'ignore' })
 const alive = p => p.exitCode === null && p.signalCode === null
 const shot = n => ps(`Add-Type -A System.Windows.Forms,System.Drawing;$b=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$i=New-Object Drawing.Bitmap $b.Width,$b.Height;[Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size);$i.Save('${join(SHOT, n + '.png')}')`)
 ps('1') // 파워셸이 처음 만드는 파일을 기준에서 제외한다
