@@ -17,7 +17,7 @@ const shot = n => ps(`Add-Type -A System.Windows.Forms,System.Drawing;$b=[Window
 ps('1') // 파워셸이 처음 만드는 파일을 기준에서 제외한다
 const WIN = `Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindow(string c,string t);[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindowEx(IntPtr p,IntPtr a,string c,string t);[DllImport("user32.dll")]public static extern IntPtr PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr SendMessage(IntPtr h,uint m,IntPtr w,string l);';$t='데이터센터 자동제어 교육 시뮬레이터';`
 const close = () => ps(WIN + `[W.U]::PostMessage([W.U]::FindWindow('ScadaSimulator',$t),0x10,0,0)`)
-const dialog = async () => +(await until(() => { const h = ps(WIN + `[int64][W.U]::FindWindow('#32770',$null)`); return h !== '0' && h }, 12000))
+const dialog = async () => +(await until(() => { const h = ps(WIN + `[int64][W.U]::FindWindow('#32770',[NullString]::Value)`); return h !== '0' && h }, 12000))
 const command = (h, id) => ps(WIN + `[W.U]::PostMessage([IntPtr]${h},0x111,${id},0)`)
 
 const f0 = files(), r0 = reg()

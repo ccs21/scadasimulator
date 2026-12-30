@@ -45,10 +45,10 @@ var (
 	defWindowProc, destroyWindow, postMessage, postQuit = proc("DefWindowProcW"), proc("DestroyWindow"), proc("PostMessageW"), proc("PostQuitMessage")
 	setWindowPos, getDpiForWindow                       = proc("SetWindowPos"), proc("GetDpiForWindow")
 
-	hwnd  uintptr
-	view  *edge.Chromium
-	dirty bool
-	saves []saveReq
+	hwnd          uintptr
+	view          *edge.Chromium
+	dirty, saving bool
+	saves         []saveReq
 )
 
 type saveReq struct {
@@ -240,12 +240,17 @@ func wndProc(h, msg, w, l uintptr) uintptr {
 		if len(saves) > 0 {
 			s := saves[0]
 			saves = saves[1:]
+			saving = true
 			ok, msg := save(s)
+			saving = false
 			b, _ := json.Marshal([]any{ok, msg})
 			view.Eval("window.__saved&&window.__saved(..." + string(b) + ")")
 		}
 		return 0
 	case wmClose:
+		if saving {
+			return 0
+		}
 		if dirty && box("저장하지 않은 작업이 있습니다. 저장하지 않고 끝낼까요?", windows.MB_YESNO|windows.MB_ICONWARNING|windows.MB_DEFBUTTON2) != 6 {
 			return 0
 		}
