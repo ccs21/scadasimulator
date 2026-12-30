@@ -1,6 +1,7 @@
 // 과정을 적는 데 쓰는 자료 구조와 도우미
 import { BLOCKS, constOf, countOf, inPorts, outPorts, parOf, PT_DEF, PT_LABEL } from '../blocks'
 import { Case, secs, Sim } from '../engine'
+import { flatten } from '../flat'
 import { chName, chOf, COM_OK, Contact, Eq, isIO, LEdge, LNode, needsChannel, Project, SIGT, SigT, sigName, signals, sigOf, sigtOf } from '../model'
 
 export type Screen = 'wiring' | 'logic' | 'result'
@@ -26,7 +27,7 @@ export function build(eq: Eq[], wires: string[][], contacts: Record<string, Cont
 }
 export function addRows(p: Project, rows: Row[], page?: number) {
   const type = new Map<string, LNode>([...p.nodes.map(n => [n.id, n] as const)])
-  const nodes = rows.map(([id, t, x, y, from, extra]) => { const v = BLOCKS[t].vary, n: LNode = { id, type: t, x: x * 210, y: y * 104, ...(page ? { page } : {}), ...(v && v[3] === '입력 수' ? { n: Math.max(2, from.length) } : {}), ...(PT_DEF[t] ? { pt: PT_DEF[t] } : {}), ...extra }; type.set(id, n); return [n, from] as const })
+  const nodes = rows.map(([id, t, x, y, from, extra]) => { const v = BLOCKS[t].vary, n: LNode = { id, type: t, x: x * 210, y: y * 104, ...(page ? { page } : {}), ...(v && v[3] === '입력 수' ? { n: Math.max(2, from.length) } : {}), ...(PT_DEF[t] ? { pt: PT_DEF[t] } : {}), ...extra }; if (type.has(id)) throw new Error(`블록 id 중복: ${id}`); type.set(id, n); return [n, from] as const })
   for (const [n, from] of nodes) {
     const ports = PORT[n.type] ?? inPorts(n).map(q => q.k)
     from.forEach((f, i) => {
@@ -103,7 +104,7 @@ export function logicSteps(answer: () => Project, parts: { title: string; ids: s
   })
 }
 let memo: { a: Project; k: Set<string>; p: Project; m: Map<string, Set<string>> } | undefined
-const cached = (a: Project, k: Set<string>, p: Project) => { if (memo?.a !== a || memo.k !== k || memo.p !== p) memo = { a, k, p, m: matchTo(a, k, p) }; return memo.m }
+const cached = (a: Project, k: Set<string>, p: Project) => { if (memo?.a !== a || memo.k !== k || memo.p !== p) memo = { a, k, p, m: matchTo(a, k, p.macros ? { ...p, ...(f => ({ nodes: f.nodes, edges: f.edges }))(flatten(p)) } : p) }; return memo.m }
 
 /** 결선 단계: 채널 순서대로 배치할 포인트를 안내한다. */
 export function wireStep(answer: () => Project, title: string, dirs: string, why: string, help?: string, only?: (sig: string) => boolean): Step {

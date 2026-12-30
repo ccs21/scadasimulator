@@ -4,7 +4,7 @@ import { CONDS, COOLERS, EQ, Fmt, PLANT, Project, RAW, Sig } from './model'
 export interface Unit { fbT: number; pos: number; v: number; ts: number; trip?: boolean; flowT?: number; cmd: Record<string, number>; last: Record<string, number> }
 export interface World { tin: number; chw: number; cw: number; dp: number; lv: number; off: number; [k: string]: number }
 export const newUnit = (): Unit => ({ fbT: 0, pos: 0, v: 0, ts: 24, cmd: {}, last: {} })
-export const newWorld = (p: Project): World => ({ tin: 24, chw: has(p, 'chiller', 'hxv') ? 22 : 19, cw: 25, dp: 0, lv: 80, off: 0 })
+export const newWorld = (p: Project): World => ({ tin: 24, chw: has(p, 'chiller', 'hxv') ? 20 : 19, cw: 25, dp: 0, lv: 80, off: 0 })
 const clamp = (v: number, a: number, c: number) => Math.max(a, Math.min(c, v))
 export const has = (p: Project, ...t: string[]) => p.equipment.some(e => t.includes(e.type))
 export const condsOf = (p: Project) => CONDS.filter(c => c.when((...t) => has(p, ...t)))
@@ -50,16 +50,18 @@ export function stepPlant(s: Sim, dt: number) {
   const cwf = !has(p, 'cwp') || of('cwp').some(e => s.plant[e.id].fbT >= 3000), taken = flow > 0 ? load : 0
   w.lv += (clamp(load * (1 + (w.chw - 19.5) * .08), 0, 100) - w.lv) * h / 10
   w.dp += (clamp(100 * (flow / (1.66 * Math.max(w.lv, 15) / 100)) ** 2, 0, 250) * (has(p, 'chp') ? 1 : 0) - w.dp) * h / 2
-  let made = 0
+  let made = 0; const tanks = of('tank'), by = of('byv'), shut = tanks.map((_, i) => !by.length || s.plant[(by[i] ?? by[0]).id].pos < .5)
+  // 탱크가 둘 이상이고 하나만 닫혀 있으면, 냉동기 한 대는 부하를 떠나 그 탱크를 식힌다
+  const solo = by.length > 1 && shut.filter(Boolean).length === 1 && chs.filter(e => s.plant[e.id].fbT >= 30000).length > 1 ? shut.indexOf(true) : -1; let busy = solo >= 0
   for (const e of chs) {
     const u = s.plant[e.id]
     if (u.fbT > 0) { u.flowT = flow > 0 && cwf ? 0 : (u.flowT ?? 0) + dt; if (u.flowT >= 10000) u.trip = true } else u.flowT = 0
-    const q = u.fbT >= 30000 ? 50 * clamp((w.chw - 18) / 2, 0, 1) : 0; made += q; u.v = q * 2; u.ts += (w.chw - q / 20 - u.ts) * h / 10
+    const tank = u.fbT >= 30000 && busy, q = u.fbT >= 30000 ? 60 * (tank ? clamp((s.plant[tanks[solo].id].ts - 16.5) / 2, 0, 1) : clamp((w.chw - 17.5) / 2.5, 0, 1)) : 0; if (tank) { busy = false; s.plant[tanks[solo].id].ts -= q / 2000 * h } else made += q; u.v = q / .6; u.ts += (w.chw - q / 20 - u.ts) * h / 10
   }
-  const hxOn = hx.some(e => s.plant[e.id].pos > .5), free = hxOn && flow > 0 && cwf ? Math.max(0, 25 * (w.chw - w.cw)) : 0
+  const hxOn = hx.some(e => s.plant[e.id].pos > .5), free = hxOn && flow > 0 && cwf ? Math.max(0, 25 * (w.chw - w.cw)) * clamp((w.chw - 17) / 1.5, 0, 1) : 0
   if (chs.length || hx.length) {
-    const tanks = of('tank'), by = of('byv'); let m = 1500
-    tanks.forEach((e, i) => { const u = s.plant[e.id]; if (!u.last.init) { u.ts = w.chw; u.last.init = 1 } const closed = !by.length || s.plant[(by[i] ?? by[0]).id].pos < .5; if (closed && flow > 0) { const x = clamp(200 * (w.chw - u.ts), -400, 400); u.ts += x * h / 3000; w.chw -= x * h / 1500 } })
+    const m = 2500 // 배관 속 물의 양
+    tanks.forEach((e, i) => { const u = s.plant[e.id]; if (!u.last.init) { u.ts = w.chw; u.last.init = 1 } if (shut[i] && i !== solo && flow > 0) { const x = clamp(200 * (w.chw - u.ts), -400, 400); u.ts += x * h / 3000; w.chw -= x * h / m } })
     w.chw = clamp(w.chw + (taken - made - free) / m * h, 5, 45)
   } else w.chw = cond(s, 'cond.chw')
   if (has(p, 'tower')) {

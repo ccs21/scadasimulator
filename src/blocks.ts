@@ -112,7 +112,7 @@ b('냉열원', 'STAGE', '대수제어', 'EN ADD SUB HOLD #MX=3', '#N LOCK', (i, 
 b('냉열원', 'PROOF', '운전 확인 감시', 'CMD FB INH RST', 'OK FAIL SFAIL', (i, c, s, dt) => {
   // m: [기동 후 확인 없는 시간, 확인된 적 있음, 정지 후 확인 남은 시간]
   let [, f, sf] = s.o; if (i[3]) f = sf = 0
-  if (i[2]) s.m[0] = s.m[2] = 0
+  if (i[2]) s.m = [0, 0, 0] // 감시를 멈췄다 다시 시작하면 기동부터 다시 본다
   else if (i[0]) { s.m[2] = 0; if (i[1]) { s.m[0] = 0; s.m[1] = 1 } else { s.m[0] = (s.m[0] ?? 0) + dt; if (s.m[0] >= (s.m[1] ? c('LOST') : c('START')) * 1000) f = 1 } }
   else { s.m[0] = 0; s.m[1] = 0; s.m[2] = i[1] ? (s.m[2] ?? 0) + dt : 0; if (s.m[2] >= c('STOP') * 1000) sf = 1 }
   return [B(i[0] && i[1] && !f), f || 0, sf || 0]
