@@ -214,7 +214,7 @@ func run(dir, tmp string) int {
 	view.Resize()
 	view.AddWebResourceRequestedFilter("*", edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)
 	view.Navigate(origin)
-	view.Focus()
+	focus()
 	log.Print("화면 표시 요청")
 
 	var m struct {
@@ -256,6 +256,9 @@ func makeWindow() {
 	proc("UpdateWindow").Call(hwnd)
 }
 
+// focus 는 실패해도 넘어간다. 라이브러리의 Focus 는 실패하면 프로그램을 끝낸다.
+func focus() { view.GetController().MoveFocus(edge.COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC) }
+
 func scale() {
 	if view == nil || view.GetController() == nil {
 		return
@@ -281,7 +284,7 @@ func wndProc(h, msg, w, l uintptr) uintptr {
 		}
 	case wmSetFocus:
 		if ready {
-			view.Focus()
+			focus()
 		}
 	case wmDpiChanged:
 		r := (*[4]int32)(*(*unsafe.Pointer)(unsafe.Pointer(&l)))
@@ -324,10 +327,10 @@ func wndProc(h, msg, w, l uintptr) uintptr {
 func closeView() {
 	view.ShuttingDown()
 	c := unsafe.Pointer(view.GetController())
+	view = nil // 닫는 도중 들어오는 창 메시지가 WebView2를 다시 부르지 않게 한다.
 	vtbl := *(**[25]uintptr)(c)
 	hr, _, _ := syscall.SyscallN(vtbl[24], uintptr(c))
 	log.Printf("WebView2 닫기 %x", hr)
-	view = nil
 }
 
 // serve 는 exe 안의 화면만 내보내고 다른 주소는 모두 막는다.
