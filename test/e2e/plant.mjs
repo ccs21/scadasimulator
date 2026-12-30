@@ -1,0 +1,22 @@
+// 빌드한 HTML을 크롬으로 열어 확인한다. CHROME, SHOTS 환경변수로 크롬 경로와 화면 저장 폴더를 바꿀 수 있다.
+import { chromium } from 'playwright'
+import { mkdirSync } from 'node:fs'
+const SHOTS = process.env.SHOTS ?? 'shots'; mkdirSync(SHOTS, { recursive: true })
+const b = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] })
+const pg = await b.newPage({ viewport: { width: 1440, height: 860 } }); pg.setDefaultTimeout(5000); const errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => m.type() === 'error' && errs.push(m.text())); pg.on('request', r => { if (!/^(file|data|blob):/.test(r.url())) errs.push('외부 요청 ' + r.url()) })
+await pg.goto(new URL('../../dist/index.html', import.meta.url).href); const shot = n => pg.screenshot({ path: `${SHOTS}/${n}.png` }), B = (n, exact = true) => pg.getByRole('button', { name: n, exact })
+const lesson = async (n, t) => { if (await B('과정 목록').count()) await B('과정 목록').click(); await pg.locator('.course').nth(n - 1).getByRole('button', { name: t }).click() }, ok = (c, m) => { console.log(c ? '통과' : '실패', m); if (!c) errs.push(m) }
+// 과정 5: 설정값을 바꾸면 비교 선과 함께 인버터 출력이 달라진다
+await lesson(5, '따라 만들기'); await pg.getByText('막혔을 때').click(); await B('완성된 예제 보기').click(); await B('3 결과').click(); await B('운전').click(); await B('켜기').first().click(); await B('60배').click(); await B('추세 그래프').click(); await pg.waitForTimeout(3000)
+await B('지금부터 비교').click(); await pg.getByRole('spinbutton', { name: '서버실 온도 설정' }).fill('22'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(1500); ok(await pg.getByText(/바꾸지 않았다면/).count() > 1, '추세 비교'); await shot('15trend')
+await B('계통도').click(); await pg.waitForTimeout(200); ok(await pg.locator('.sch .it[data-on=true]').count() > 0, '계통도에 운전 표시'); await shot('16map')
+// 과정 7: 통신 주소표
+await lesson(7, '검토'); ok(await pg.getByText('장비 업체가 준 포인트 표').isVisible(), '통신 포인트 표'); ok(await pg.getByText(/제출한 뒤에 나옵니다/).isVisible(), '제출 전에는 점검 결과를 숨김')
+// 과정 15: 여러 페이지와 냉열원 계통도
+await lesson(15, '검토'); await B('2 로직').click(); ok(await pg.getByRole('tab').count() > 8, '로직 페이지'); await B('3 결과').click(); await B('계통도').click(); await B('운전').click(); await B('60배').click(); await B('누르기').first().click(); await pg.waitForTimeout(4000)
+ok(await pg.locator('.sch .it[data-on=true]').count() >= 3, '냉열원이 기동됨'); await shot('17plant')
+// 결함 문제
+await lesson(3, '결함 문제'); await B('문제 만들기').click(); await pg.getByRole('heading', { name: '시험 항목' }).waitFor({ timeout: 30000 }); ok(await pg.getByText(/결함 문제 \d+번/).count() > 0, '결함 문제 만들기'); await shot('18quiz')
+// 업체 변수 목록
+await B('과정 목록').click(); await pg.getByRole('button', { name: /^업체 백업 보기/ }).click(); await pg.locator('input[type=file]').setInputFiles({ name: '변수.csv', mimeType: 'text/csv', buffer: Buffer.from('No.,Device,Description,Variable,Type\n1,X0000,기동버튼,PB_ON,BIT\n2,Y0010,팬기동,FAN,BIT\n') }); await pg.getByText('기동버튼').first().waitFor(); ok(true, 'CICON 변수 목록 열기'); await shot('19import')
+console.log('오류', errs); await b.close(); if (errs.length) process.exit(1)

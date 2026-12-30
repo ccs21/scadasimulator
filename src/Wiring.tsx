@@ -1,0 +1,43 @@
+import { useState } from 'react'
+import { num, Sim } from './engine'
+import { Field } from './Field'
+import { ChDir, channels, chName, chOf, Com, CommRow, contactOf, EQ, Fmt, Project, signals, SIGT, SigT, sigtOf } from './model'
+import type { Change } from './ui'
+const HEAD: Record<ChDir, [string, string]> = { DI: ['디지털 입력 모듈 DI', '현장에서 PLC로'], DO: ['디지털 출력 모듈 DO', 'PLC에서 현장으로'], AI: ['아날로그 입력 모듈 AI', '센서에서 PLC로'], AO: ['아날로그 출력 모듈 AO', 'PLC에서 인버터와 밸브로'] }
+const KIND: Record<ChDir, string> = { DI: '디지털 입력 포인트', DO: '디지털 출력 포인트', AI: '아날로그 입력 포인트', AO: '아날로그 출력 포인트' }
+export function Wiring({ p, change, locked, sim, testing, press, draw, why, free }: { why: (t: string) => void; p: Project; change: Change; locked: boolean; sim: Sim; testing: boolean; press: (k: string, v: boolean) => void; draw: () => void; free: boolean }) {
+  const sigs = signals(p), has = (d: string) => free || sigs.some(s => s.spec.dir === d) || Object.keys(p.wiring).some(c => c.startsWith(d)), devs = p.equipment.filter(e => EQ[e.type].sigs.some(s => s.comm)), [dev, setDev] = useState(''), cur = devs.find(e => e.id === dev) ?? devs[0]
+  const setCh = (ch: string, id: string) => change(p => { const w = { ...p.wiring }; if (id) w[ch] = id; else delete w[ch]; return { ...p, wiring: w } })
+  const mod = (d: ChDir) => {
+    const dig = d === 'DI' || d === 'DO', com = dig ? p.com[d] : 'none', comOk = d === 'DI' ? com === 'N24' : com === 'P24', out = d[1] === 'O', n = channels(d, p).length
+    return <section className="module" key={d}><header><b>{HEAD[d][0]} {n}점</b><small>{HEAD[d][1]}</small></header>
+      {dig && <div className={`ch com ${comOk ? 'ok' : ''}`}><span className="term">COM</span><Wire kind="com" on={comOk} /><select disabled={locked} aria-label={`${d} 공통선`} value={com} onChange={e => { const v = e.target.value as Com; change(p => ({ ...p, com: { ...p.com, [d]: v } })) }}><option value="none">연결 안 함</option><option value="P24">+24V</option><option value="N24">0V</option></select><button className="whycom" onClick={() => why('g:com')}>왜?</button></div>}
+      {!dig && <div className="ch note"><span>채널마다 신호 종류를 기기 명판과 같게 고릅니다.</span><button className="whycom" onClick={() => why('g:analog')}>왜?</button></div>}
+      {channels(d, p).map(ch => {
+        const id = p.wiring[ch], g = sigs.find(s => s.id === id), c = g && contactOf(p, g), v = !g ? 0 : out ? sim.dout[g.id] ?? 0 : sim.di[g.id] ?? 0, on = testing && !!g && g.spec.dir === d && !!v
+        return <div className={`ch ${id ? 'used' : ''} ${dig ? '' : 'an'}`} key={ch}><i className={on ? 'lamp on' : 'lamp'} title={on ? 'ON' : 'OFF'} /><span className="term">{chName(ch)}</span><Wire kind={!g ? '' : !dig ? 'ana' : g.spec.dir === 'DO' ? 'load' : c!} on={on} />
+          <select disabled={locked} aria-label={chName(ch)} value={id ?? ''} onChange={e => setCh(ch, e.target.value)}><option value="">비어 있음</option>{([d, ...(['DI', 'DO', 'AI', 'AO'] as const).filter(k => k !== d)]).map(k => { const l = sigs.filter(s => s.spec.dir === k); return l.length > 0 && <optgroup key={k} label={KIND[k]}>{l.map(s => <option key={s.id} value={s.id}>{s.name}{chOf(p, s.id) && chOf(p, s.id) !== ch ? ' (배치됨)' : ''}</option>)}</optgroup> })}</select>
+          {!g ? <span /> : d === 'DI' ? (g.spec.dir === 'DI' ? <span className="seg ab" role="group" aria-label={`${chName(ch)} 접점`}>{(['a', 'b'] as const).map(x => <button key={x} disabled={locked} aria-pressed={c === x} onClick={() => change(p => ({ ...p, contacts: { ...p.contacts, [g.id]: x } }))}>{x}</button>)}</span> : <span />)
+            : d === 'DO' ? (testing ? <button onClick={() => { sim.force[g.id] = !sim.force[g.id]; draw() }}>{sim.force[g.id] ? '끄기' : '켜기'}</button> : <span />)
+            : <select disabled={locked} aria-label={`${chName(ch)} 신호`} value={p.sigt?.[g.id] ?? '420'} onChange={e => { const v = e.target.value as SigT; change(p => ({ ...p, sigt: { ...p.sigt, [g.id]: v } })) }}>{Object.entries(SIGT).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>}
+          {!dig && testing && g && <div className="raw">{out ? <><input type="range" min="0" max="16000" step="160" value={+(sim.force[g.id] ?? 0)} aria-label={`${g.name} 시험 출력`} onChange={e => { sim.force[g.id] = +e.target.value; draw() }} /> 출력 {num(+(sim.force[g.id] ?? 0) / 160)}%, 기기가 받은 값 {num(sim.field(g.id))}{g.spec.unit}</> : <>채널 값 {v}, 환산 {num(sim.shown(g))}{g.spec.unit}, 현장 {num(sim.field(g.id))}{g.spec.unit}</>}</div>}
+          {!dig && !testing && g && <div className="raw">{EQ[g.eq.type].info ?? `${SIGT[g.spec.sigt!]}, ${g.spec.lo}~${g.spec.hi}${g.spec.unit}`}{sigtOf(p, g.id) !== g.spec.sigt && ' (채널 설정과 다름)'}</div>}</div>
+      })}{free && !locked && n < 64 && <button className="more" onClick={() => change(p => ({ ...p, size: { ...p.size, [d]: n + (dig ? 16 : 8) } }))}>모듈 하나 더 꽂기</button>}</section>
+  }
+  const setRow = (id: string, x: Partial<CommRow> | null) => change(p => { const c = { ...p.comm }; if (x) c[id] = { ...(c[id] ?? { addr: 0, fmt: "INT16", scale: 1, rw: "R" } as CommRow), ...x }; else delete c[id]; return { ...p, comm: c } }, 'comm' + id)
+  return <div className="wiring">{testing && <div className="test"><p>로직 없이 결선만 확인합니다. 아래 설비를 조작해 입력 램프를 보고, 출력 줄의 “켜기”로 기기가 반응하는지 보세요.</p><Field p={p} sim={sim} press={press} draw={draw} /></div>}
+    {devs.length > 0 && cur && <section className="module comm"><header><b>통신 모듈</b><small>장비 제어반과 주고받는 값</small></header>
+      <div className="cbar"><span className="seg wrap">{devs.map(e => <button key={e.id} aria-pressed={e === cur} onClick={() => setDev(e.id)}>{e.label}</button>)}</span><button className="whycom" onClick={() => why('g:comm')}>통신 포인트란?</button></div>
+      <div className="ctabs"><div><h4>장비 업체가 준 포인트 표</h4><table><thead><tr><th>이름</th><th>주소</th><th>형식</th><th>배율</th><th>방향</th></tr></thead><tbody>{EQ[cur.type].sigs.filter(s => s.comm).map(s => <tr key={s.key}><td>{s.label}</td><td>{s.comm!.addr}</td><td>{s.comm!.fmt}</td><td>{s.comm!.scale}</td><td>{s.comm!.rw === 'R' ? '읽기' : '쓰기'}</td></tr>)}</tbody></table></div>
+        <div><h4>PLC에 입력할 값</h4><table><thead><tr><th>포인트</th><th>주소</th><th>형식</th><th>배율</th><th>방향</th>{testing && <th>값</th>}</tr></thead><tbody>{sigs.filter(s => s.eq === cur && s.spec.comm).map(s => { const r = p.comm?.[s.id]; return <tr key={s.id}><td>{s.spec.label}</td>
+          <td><input disabled={locked} aria-label={`${s.name} 주소`} inputMode="numeric" size={6} value={r?.addr || ''} placeholder="주소" onChange={e => { const v = +e.target.value.replace(/\D/g, ''); setRow(s.id, v ? { addr: v, ...(r ? {} : { rw: 'R' }) } : null) }} /></td>
+          <td><select disabled={locked || !r} aria-label={`${s.name} 형식`} value={r?.fmt ?? 'INT16'} onChange={e => setRow(s.id, { fmt: e.target.value as Fmt })}>{['BIT', 'INT16', 'UINT16', 'UINT32'].map(f => <option key={f}>{f}</option>)}</select></td>
+          <td><select disabled={locked || !r} aria-label={`${s.name} 배율`} value={r?.scale ?? 1} onChange={e => setRow(s.id, { scale: +e.target.value })}>{[1, .1, .01, 10].map(f => <option key={f}>{f}</option>)}</select></td>
+          <td><select disabled={locked || !r} aria-label={`${s.name} 방향`} value={r?.rw ?? 'R'} onChange={e => setRow(s.id, { rw: e.target.value as 'R' | 'W' })}><option value="R">읽기</option><option value="W">쓰기</option></select></td>
+          {testing && <td>{s.spec.dir === 'CI' ? `${s.spec.num ? num(sim.di[s.id] ?? 0) + (s.spec.unit ?? '') : sim.di[s.id] ? 'ON' : 'OFF'}` : <input type={s.spec.num ? 'number' : 'checkbox'} aria-label={`${s.name} 보내기`} style={{ width: s.spec.num ? 70 : 20 }} value={s.spec.num ? +(sim.force[s.id] ?? 0) : undefined} checked={s.spec.num ? undefined : !!sim.force[s.id]} onChange={e => { sim.force[s.id] = s.spec.num ? +e.target.value : e.target.checked; draw() }} />}</td>}</tr> })}</tbody></table></div></div></section>}
+    <div className="mods">{(['DI', 'DO', 'AI', 'AO'] as const).filter(has).map(mod)}</div></div>
+}
+function Wire({ kind, on }: { kind: string; on: boolean }) {
+  return <svg className={`wire ${on ? 'on' : ''}`} viewBox="0 0 70 24" aria-hidden="true">{kind === '' ? <line x1="0" y1="12" x2="12" y2="12" strokeDasharray="3 3" /> : kind === 'ana' ? <><line x1="0" y1="8" x2="70" y2="8" /><line x1="0" y1="16" x2="70" y2="16" /></> : kind === 'load' ? <><line x1="0" y1="12" x2="24" y2="12" /><circle cx="35" cy="12" r="9" /><path d="M29 6 41 18M41 6 29 18" /><line x1="46" y1="12" x2="70" y2="12" /></>
+    : kind === 'com' ? <line x1="0" y1="12" x2="70" y2="12" strokeDasharray={on ? '' : '3 3'} /> : <><line x1="0" y1="12" x2="24" y2="12" /><line x1="46" y1="12" x2="70" y2="12" /><path d={kind === 'a' ? 'M24 12 44 3' : 'M24 12 47 7M46 4V12'} /></>}</svg>
+}

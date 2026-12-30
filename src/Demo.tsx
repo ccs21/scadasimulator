@@ -1,0 +1,45 @@
+// 블록 설명서의 시간 그래프와 직접 눌러 보기. 모두 실제 엔진으로 계산한다.
+import { useState } from 'react'
+import { BLOCKS, BState, constOf, evalBlock, inPorts, newState, outPorts, parOf, PT_LABEL } from './blocks'
+import { num, secs, wall } from './engine'
+interface Scene { T: number; n?: number; pt?: number; c?: Record<string, number>; f: (t: number, out: number[]) => number[]; note: string; unit?: 's' | 'm' }
+const on = (t: number, ...r: [number, number][]) => r.some(([a, b]) => t >= a - 1e-6 && t < b - 1e-6) ? 1 : 0, wave = (t: number, mid: number, amp: number, T: number) => mid + amp * Math.sin(t / T * 2 * Math.PI), ramp = (t: number, T: number, a: number, b: number) => t < T / 2 ? a + (b - a) * t / T * 2 : b - (b - a) * (t - T / 2) / T * 2
+const two = (note = '위는 입력, 아래는 출력입니다. 올라간 부분이 ON입니다.'): Scene => ({ T: 6, n: 2, f: t => [on(t, [1, 3.5]), on(t, [2, 5])], note }), one = (note: string): Scene => ({ T: 6, pt: 1000, f: t => [on(t, [.5, 1.2], [2, 4.2])], note })
+let pv = 30 // PID 그림용 단순 온도
+const SCENE: Record<string, Scene> = {
+  AND: two(), OR: two(), XOR: two(), NAND: two(), NOR: two(), NOT: one('위는 입력, 아래는 출력입니다. 올라간 부분이 ON입니다.'),
+  SR: { T: 6, f: t => [on(t, [.6, 1.1], [3.2, 4.2]), on(t, [2, 2.5], [3.6, 4.6])], note: '3.6초에 켜기와 끄기가 겹치면 켜기가 이깁니다.' }, RS: { T: 6, f: t => [on(t, [.6, 1.1], [3.2, 4.2]), on(t, [2, 2.5], [3.6, 4.6])], note: '3.6초에 켜기와 끄기가 겹치면 끄기가 이깁니다.' },
+  R_TRIG: one('출력은 한 스캔(0.1초) 동안만 켜집니다.'), F_TRIG: one('출력은 한 스캔(0.1초) 동안만 켜집니다.'), TON: one('설정 시간이 1초일 때입니다.'), TOF: one('설정 시간이 1초일 때입니다.'), TP: one('설정 시간이 1초일 때입니다.'),
+  TONR: { T: 6, pt: 2000, f: t => [on(t, [.5, 1.7], [2.4, 3.8]), on(t, [5, 5.3])], note: '설정 시간이 2초일 때입니다. 입력이 끊겨도 잰 시간이 남습니다.' },
+  CTU: { T: 10, c: { PV: 3 }, f: t => [on(t, [1, 1.5], [2.5, 3], [4, 4.5], [5.5, 6]), on(t, [8, 8.4]), 3], note: '목표가 3번일 때입니다.' }, CTD: { T: 10, c: { PV: 3 }, f: t => [on(t, [2, 2.5], [3.5, 4], [5, 5.5]), on(t, [.6, 1]), 3], note: 'LD로 3을 채운 뒤 하나씩 줄입니다.' }, CTUD: { T: 10, c: { PV: 2 }, f: t => [on(t, [1, 1.5], [2.5, 3]), on(t, [5, 5.5], [6.5, 7]), 0, 0, 2], note: '목표가 2일 때 늘렸다가 줄입니다.' },
+  FILTER: { T: 60, c: { T: 6 }, f: t => [(t < 10 ? 20 : 26) + ((Math.round(t * 10) * 37 % 11) - 5) * .25], note: '흔들리는 입력이 부드러워지고, 큰 변화는 조금 늦게 따라갑니다.' }, RAMP: { T: 30, c: { RATE: 5 }, f: t => [on(t, [3, 20]) * 60], note: '1초에 5씩만 바뀝니다.' }, DEADBAND: { T: 40, c: { W: 1 }, f: t => [wave(t, 22, 2.2, 32) + wave(t, 0, .3, 3)], note: '1보다 작은 변화는 무시합니다.' },
+  HYST: { T: 60, f: t => [wave(t, 26.5, 3, 40), 28, 26], note: '28에서 켜지고 26에서 꺼집니다.' }, ALM: { T: 120, c: { DLY: 8, DB: 1 }, f: t => [wave(t, 21, 8, 100), 27, 15], note: '상한 27, 하한 15, 지연 8초일 때입니다.' }, LIMIT: { T: 60, f: t => [18, wave(t, 22, 8, 50), 27], note: '18과 27 사이로 잘립니다.' },
+  PID: { T: 600, c: { KP: 6, TI: 80 }, f: (t, o) => { if (t < .05) pv = 30; pv += ((30 - pv) / 90 - (o[0] ?? 0) * .0022) * .1; return [on(t, [30, 600]), pv, 24] }, note: '30초에 운전을 시작합니다. 온도(PV)가 목표 24에 가까워지면 출력이 안정됩니다.', unit: 'm' },
+  THREE: { T: 60, f: t => [1, wave(t, 24, 3, 45), 24], note: '목표 24에서 ±1 안에서는 움직이지 않습니다.' }, SPRESET: { T: 60, f: t => [ramp(t, 60, 0, 100)], note: '조건값이 20에서 80으로 오르면 설정이 24에서 20으로 내려갑니다.' }, STEP: { T: 60, n: 3, f: t => [ramp(t, 60, 24, 30)], note: '26, 27, 28에서 한 단씩 켜집니다.' },
+  MTR: { T: 40, pt: 10000, f: t => [on(t, [2, 14], [20, 40]), on(t, [5, 14]), 0, on(t, [36, 37])], note: '20초부터는 운전확인이 오지 않아 10초 뒤 고장이 됩니다.' }, VLV: { T: 90, pt: 25000, f: t => [on(t, [5, 45]), on(t, [25, 45]), on(t, [0, 5], [65, 90]), 0], note: '제한 시간 25초 안에 열림과 닫힘이 확인됩니다.' }, ILK: { T: 20, n: 2, f: t => [on(t, [2, 18]), 1, on(t, [0, 7], [10, 20]), on(t, [14, 14.6])], note: '조건이 돌아와도 해제할 때까지 멈춰 있습니다.' },
+  SEQ: { T: 60, n: 3, pt: 8000, f: t => [on(t, [4, 36])], note: '간격이 8초일 때입니다. 끌 때는 거꾸로 꺼집니다.' }, ROT: { T: 60, n: 3, pt: 6000, f: t => [1, on(t, [15, 16]), 2, on(t, [40, 60]), 0, 0], note: '3대 중 2대를 운전합니다. 15초에 교대하고 40초에 1호기가 고장 납니다.' }, STBY: { T: 60, n: 3, pt: 6000, f: t => [1, on(t, [15, 16]), 2, 0, on(t, [40, 60]), 0, 5, 3, 1], note: '운전 시간은 5, 3, 1시간입니다. 적은 장비부터 고르고 40초에 2호기 고장을 피합니다.' },
+  PGRP: { T: 60, n: 2, f: t => [50, on(t, [2, 60]), on(t, [25, 60])], note: '25초에 두 번째 펌프가 30 Hz에서 올라가 같은 속도에서 만납니다.' }, STAGE: { T: 2400, f: t => [1, on(t, [120, 620]), on(t, [700, 2400]), 0, 3], note: '5분 유지되면 한 대를 더하고, 15분 정지 억제가 끝난 뒤 뺍니다.', unit: 'm' }, PROOF: { T: 60, f: t => [on(t, [3, 60]), on(t, [6, 35]), 0, 0], note: '35초에 운전확인이 끊기면 3초 뒤 고장이 됩니다.' },
+  LEAK: { T: 20, n: 2, pt: 1000, f: t => [on(t, [12, 14]), on(t, [3, 6]), on(t, [9, 9.5])], note: '물이 사라져도 해제할 때까지 경보가 남습니다.' }, HOURS: { T: 7200, f: t => [on(t, [600, 3000], [4200, 7200]), 0], note: '켜져 있던 시간만 더합니다.', unit: 'm' }, MODE: { T: 1800, f: t => [t < 200 ? 24 : 18, on(t, [800, 801]), on(t, [0, 800], [830, 1800]), 0], note: '18℃가 5분 이어지면 전환을 요청하고, 승인하면 프리쿨링(M=1)이 됩니다.', unit: 'm' },
+  MOVE: { T: 20, f: t => [on(t, [2, 8], [14, 20]), wave(t, 24, 3, 14)], note: 'EN이 꺼지면 마지막 값을 붙잡습니다.' }, SEL: { T: 20, f: t => [on(t, [6, 14]), 0, 60], note: 'G가 켜지면 IN1을 고릅니다.' },
+}
+export function Timing({ type }: { type: string }) {
+  const z = SCENE[type]; if (!z) return null
+  const n = { type, n: z.n, pt: z.pt ?? 5000, c: z.c }, I = inPorts(n), O = outPorts(n), st = newState(n), N = Math.round(z.T * 10), every = Math.max(1, Math.floor(N / 600)), inp = I.map(() => [] as number[]), out = O.map(() => [] as number[]); let last: number[] = []
+  for (let t = 0; t <= N; t++) { const v = z.f(t / 10, last); last = evalBlock(n, v, st, 100, 9 * 3600000 + t * 100); if (t % every === 0 || type.endsWith('TRIG')) { v.forEach((x, i) => inp[i].push(x)); last.forEach((x, i) => out[i].push(x)) } }
+  const rows = [...I.map((q, i) => ({ k: q.k, num: q.t === 'N', v: inp[i], o: false })).filter(r => new Set(r.v).size > 1), ...O.map((q, i) => ({ k: O.length > 1 ? q.k : '출력', num: q.t === 'N', v: out[i], o: true }))]
+  let y = 6; const X0 = 50, W = 290, draw = rows.map(r => { const h = r.num ? 38 : 18, top = y, lo = Math.min(...r.v), hi = Math.max(...r.v), Y = (v: number) => r.num ? top + (hi === lo ? h / 2 : (hi - v) / (hi - lo) * h) : top + (v ? 0 : h), X = (i: number) => X0 + i / r.v.length * W; y += h + 14; let d = `M${X0} ${Y(r.v[0])}`; r.v.forEach((v, i) => { if (r.num) d += `L${X(i).toFixed(1)} ${Y(v).toFixed(1)}`; else if (i && v !== r.v[i - 1]) d += `H${X(i).toFixed(1)}V${Y(v)}` }); return { r, top, h, lo, hi, d: d + `H${X0 + W}` } })
+  const m = z.unit === 'm', steps = z.T <= 6 ? 6 : 4
+  return <figure><svg viewBox={`0 0 370 ${y + 14}`} role="img" aria-label={`${type} 시간 그래프`}>{draw.map(({ r, top, h, lo, hi, d }, i) => <g key={i}><text x="2" y={top + h / 2 + 4}>{r.k}</text><path d={d} className={r.o ? 'wq' : 'wi'} />{r.num && <><text x={X0 + W + 3} y={top + 7} className="tk">{num(hi)}</text>{hi !== lo && <text x={X0 + W + 3} y={top + h + 2} className="tk">{num(lo)}</text>}</>}</g>)}
+    {Array.from({ length: steps + 1 }, (_, i) => <text key={i} x={X0 + i / steps * W} y={y + 8} textAnchor="middle" className="tk">{m ? `${+(z.T / 60 * i / steps).toFixed(1)}분` : `${+(z.T * i / steps).toFixed(1)}초`}</text>)}</svg><figcaption>{z.note}</figcaption></figure>
+}
+export function Demo({ type }: { type: string }) {
+  const s = BLOCKS[type], n = { type, n: s.vary?.[2], pt: 5000 }, I = inPorts(n), O = outPorts(n), first = () => I.map(q => q.t === 'N' ? constOf(n, q) : 0)
+  const [v, setV] = useState(first), [z, setZ] = useState<{ st: BState; t: number; out: number[] }>(() => { const st = newState(n); return { st, t: 9 * 3600000 + 59 * 60000, out: s.ev ? [...evalBlock(n, first(), st, 0, 9 * 3600000)] : [] } })
+  if (!s.ev || (!I.length && type !== 'SCHED')) return null
+  const go = (v: number[], ms: number) => { const st = structuredClone(z.st); let out = z.out, t = z.t; for (let k = 0; k < Math.max(1, ms / 100); k++) { t += 100; out = [...evalBlock(n, v, st, 100, t)] } setV(v); setZ({ st, t, out }) }
+  const timed = s.time || s.par.some(p => /초/.test(p.label)) || ['HOURS', 'SCHED', 'PID', 'RAMP'].includes(type), set = [...(s.time ? [`${PT_LABEL[type] ?? '설정 시간(초)'} 5`] : []), ...s.par.map(p => `${p.label} ${p.opts?.find(o => o[0] === parOf(n, p.k))?.[1] ?? parOf(n, p.k)}`)]
+  return <div className="demo"><b>직접 눌러 보기</b>{set.length > 0 && <small>{set.join(', ')}</small>}<div className="din">{I.map((q, i) => q.t === 'N' ? <label key={q.k}>{q.k}<input type="number" step="any" value={v[i]} onChange={e => { const x = e.target.valueAsNumber; if (Number.isFinite(x)) go(v.map((y, j) => j === i ? x : y), 100) }} /></label> : <button key={q.k} className={v[i] ? 'on' : ''} aria-pressed={!!v[i]} onClick={() => go(v.map((y, j) => j === i ? 1 - y : y), 100)}>{q.k} {v[i] ? 'ON' : 'OFF'}</button>)}</div>
+    {timed && <div className="din"><button onClick={() => go(v, 1000)}>1초 지나기</button><button onClick={() => go(v, 60000)}>1분 지나기</button>{type === 'SCHED' ? <span>{wall(z.t)}</span> : z.st.et > 0 && <span>잰 시간 {secs(z.st.et)}</span>}</div>}
+    <div className="din">{O.map((q, i) => <span key={q.k} className={q.t === 'N' ? 'res' : z.out[i] ? 'res lit' : 'res'}>{O.length > 1 ? q.k : '출력'} {q.t === 'N' ? num(z.out[i], 2) : z.out[i] ? 'ON' : 'OFF'}</span>)}</div></div>
+}
+export const SCENES = Object.keys(SCENE)

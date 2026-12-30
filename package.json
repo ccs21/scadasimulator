@@ -1,11 +1,11 @@
 {
   "name": "scadasimulator",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "e2e": "node test/e2e/lesson1.mjs && node test/e2e/lesson3.mjs"
+    "e2e": "node test/e2e/lesson1.mjs && node test/e2e/lesson3.mjs && node test/e2e/plant.mjs"
   },
   "dependencies": {
     "@xyflow/react": "^13.1.0",
