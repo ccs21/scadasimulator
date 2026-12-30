@@ -12,7 +12,7 @@ exe를 쓸 수 없으면 `scada-simulator.html`을 크롬이나 엣지로 엽니
 WebView2와 윈도우 저장 창은 윈도우 구성 요소라서 자체 기록(레지스트리의 EdgeWebView와 저장 창 항목, 윈도우 계정 캐시 등)을 남길 수 있습니다.
 
 ## 버전
-`판올림.기능추가.버그픽스` 순서입니다. `package.json`의 버전을 올리고 `docs/releases/v버전.md`를 쓴 뒤 같은 이름의 태그(`v1.0.0`)를 올리면 시험을 거쳐 릴리즈가 만들어집니다.
+`판올림.기능추가.버그픽스` 순서입니다. `package.json`의 버전을 올리고 `docs/releases/v버전.md`를 쓴 뒤 [새 릴리즈](https://github.com/ccs21/scadasimulator/releases/new) 화면에서 같은 이름의 태그(`v1.0.0`)로 발행합니다. 자동 시험을 통과하면 설명과 실행 파일이 그 릴리즈에 붙습니다.
 
 ## 1단계 범위
 - 결선, 로직, 결과 화면
