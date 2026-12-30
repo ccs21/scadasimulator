@@ -52,7 +52,7 @@ jobs:
         with: { name: release, path: dist }
       - run: |
           cd dist && sha256sum scada-simulator.exe scada-simulator.html > SHA256SUMS.txt && cd ..
-N="docs/releases/$GITHUB_REF_NAME.md"
+          N="docs/releases/$GITHUB_REF_NAME.md"
           # 릴리즈 화면에서 먼저 발행했으면 설명과 파일만 채운다.
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && gh release edit "$GITHUB_REF_NAME" --notes-file "$N" || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "$N" --verify-tag
           gh release upload "$GITHUB_REF_NAME" dist/scada-simulator.exe dist/scada-simulator.html dist/SHA256SUMS.txt --clobber
