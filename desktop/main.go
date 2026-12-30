@@ -89,6 +89,7 @@ func main() {
 	out, _ := os.Create(filepath.Join(dir, "log.txt")) // 문제를 찾을 때만 쓰며 임시 폴더와 함께 지워진다.
 	log.SetOutput(out)
 	code := run(dir, tmp)
+	waitBrowser()
 	log.SetOutput(io.Discard)
 	out.Close()
 	windows.CloseHandle(lock)
@@ -124,6 +125,57 @@ func clean(root, dir string) {
 		}
 	}
 	os.Remove(root) // 다른 창이 쓰는 중이면 비어 있지 않아 지워지지 않는다.
+}
+
+// waitBrowser 는 이 프로그램이 띄운 WebView2 프로세스가 끝나기를 기다린다. 3초가 지나도 남아 있으면 끝낸다.
+// 파일을 잡고 있는 프로세스가 남으면 임시 폴더를 지울 수 없기 때문이다. 다른 프로그램의 WebView2는 건드리지 않는다.
+func waitBrowser() {
+	var m [64]byte
+	start := time.Now()
+	for time.Since(start) < 3*time.Second {
+		if len(browsers()) == 0 {
+			break
+		}
+		for { // 닫는 동안에도 WebView2가 보내는 메시지를 처리한다.
+			if r, _, _ := proc("PeekMessageW").Call(uintptr(unsafe.Pointer(&m[0])), 0, 0, 0, 1); r == 0 {
+				break
+			}
+			proc("DispatchMessageW").Call(uintptr(unsafe.Pointer(&m[0])))
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	left := browsers()
+	log.Printf("WebView2 종료 대기 %v, 남은 프로세스 %d", time.Since(start), len(left))
+	for _, pid := range left {
+		if h, err := windows.OpenProcess(windows.PROCESS_TERMINATE|windows.SYNCHRONIZE, false, pid); err == nil {
+			windows.TerminateProcess(h, 0)
+			windows.WaitForSingleObject(h, 2000)
+			windows.CloseHandle(h)
+		}
+	}
+}
+
+// browsers 는 이 프로세스에서 갈라져 나온 msedgewebview2.exe 의 번호를 찾는다.
+func browsers() (out []uint32) {
+	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return
+	}
+	defer windows.CloseHandle(snap)
+	var e windows.ProcessEntry32
+	e.Size = uint32(unsafe.Sizeof(e))
+	kids := map[uint32][]uint32{}
+	for err = windows.Process32First(snap, &e); err == nil; err = windows.Process32Next(snap, &e) {
+		if strings.EqualFold(windows.UTF16ToString(e.ExeFile[:]), "msedgewebview2.exe") {
+			kids[e.ParentProcessID] = append(kids[e.ParentProcessID], e.ProcessID)
+		}
+	}
+	for q := []uint32{uint32(os.Getpid())}; len(q) > 0; q = q[1:] {
+		k := kids[q[0]]
+		delete(kids, q[0])
+		out, q = append(out, k...), append(q, k...)
+	}
+	return
 }
 
 func run(dir, tmp string) int {
@@ -273,7 +325,8 @@ func closeView() {
 	view.ShuttingDown()
 	c := unsafe.Pointer(view.GetController())
 	vtbl := *(**[25]uintptr)(c)
-	syscall.SyscallN(vtbl[24], uintptr(c))
+	hr, _, _ := syscall.SyscallN(vtbl[24], uintptr(c))
+	log.Printf("WebView2 닫기 %x", hr)
 	view = nil
 }
 

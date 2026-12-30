@@ -38,7 +38,7 @@ ok(existsSync(out) && JSON.parse(readFileSync(out, 'utf8')).project.nodes.length
 await B('모두 비우기').click(); await sleep(300); close(); h = await dialog(); ok(h, '저장하지 않은 작업이 있으면 확인 창'); shot('4종료확인')
 if (h) command(h, 7); await sleep(800); ok(alive(p), '아니요를 누르면 계속 실행')
 await pg.locator('input[type=file]').setInputFiles(out); ok(await until(() => pg.getByText('파일을 열었습니다.').count(), 4000), '저장한 파일 열기')
-close(); h = await dialog(); if (h) command(h, 6); ok(await until(() => !alive(p), 25000), '예를 누르면 종료'); ok(!existsSync(TMP), '종료 후 임시 폴더 삭제')
+close(); h = await dialog(); if (h) command(h, 6); const t0 = Date.now(), log = join(TMP, `${p.pid}`, 'log.txt'); let last = ''; ok(await until(() => { try { last = readFileSync(log, 'utf8') } catch { } return !alive(p) }, 25000), '예를 누르면 종료'); console.log(`종료까지 ${Date.now() - t0} ms\n${last}`); ok(!existsSync(TMP), '종료 후 임시 폴더 삭제')
 ok(readdirSync(DIR).sort().join() === ['scada-simulator.exe', '저장 시험.json'].sort().join(), 'exe 폴더에 남은 파일 없음: ' + readdirSync(DIR))
 
 // 강제 종료 뒤 정리, 동시에 두 개 실행
@@ -46,7 +46,7 @@ p = start(); ok(await until(() => existsSync(join(TMP, `${p.pid}`, 'EBWebView'))
 execFileSync('taskkill', ['/F', '/T', '/PID', `${p.pid}`]); await sleep(1500); const old = join(TMP, `${p.pid}`); ok(existsSync(old), '강제 종료하면 임시 폴더가 남음')
 const a = start(); await until(() => existsSync(join(TMP, `${a.pid}`, 'EBWebView'))); ok(!existsSync(old), '다음 실행 때 남은 폴더 삭제')
 const c = start(); await until(() => existsSync(join(TMP, `${c.pid}`, 'EBWebView'))); await sleep(1500); ok(alive(a) && existsSync(join(TMP, `${a.pid}`, 'lock')), '두 개를 함께 실행해도 서로 지우지 않음')
-close(); await sleep(1500); close(); ok(await until(() => !alive(a) && !alive(c), 30000), '두 창 모두 종료'); ok(!existsSync(TMP), '마지막 창을 닫으면 임시 폴더 삭제')
+close(); await sleep(1500); close(); ok(await until(() => !alive(a) && !alive(c), 30000), '두 창 모두 종료'); if (existsSync(TMP)) console.log(readdirSync(TMP, { recursive: true }).slice(0, 30)); ok(!existsSync(TMP), '마지막 창을 닫으면 임시 폴더 삭제')
 
 const f1 = files(), r1 = reg(), nf = [...f1].filter(([k, v]) => !f0.has(k) || f0.get(k) !== v).map(([k]) => k), nr = [...r1].filter(k => !r0.has(k))
 console.log(`\nAppData에서 바뀐 항목 ${nf.length}개`); nf.slice(0, 80).forEach(x => console.log('  ' + x)); console.log(`레지스트리에 생긴 키 ${nr.length}개`); nr.slice(0, 80).forEach(x => console.log('  ' + x))
