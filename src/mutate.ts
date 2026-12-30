@@ -2,6 +2,9 @@
 import { BLOCKS, inPorts, outPorts } from './blocks'
 import { Case, runCase, secs } from './engine'
 import { callName, Defect, edit } from './courses/kit'
+import { a16 } from './courses/plant'
+import type { Lesson } from './courses/kit'
+import table from './quiz-table.json'
 import { LNode, Project, sigName } from './model'
 export interface Quiz { no: number; p: Project; defects: Defect[] }
 const rng = (s: number) => () => { s |= 0; s = s + 0x6d2b79f5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
@@ -22,17 +25,26 @@ export function mutants(a: Project): Mut[] {
   for (const [s, c] of Object.entries(a.contacts)) if (c === 'b' && Object.values(a.wiring).includes(s)) out.push({ apply: p => edit(p, (_, q) => { q.contacts[s] = 'a' }), d: { title: `${sigName(a, s)}의 접점이 a로 되어 있음`, cause: 'b접점이어야 할 신호를 a접점으로 결선해 평상시와 동작 때가 뒤바뀌었습니다.', fix: '접점을 b로 바꾸고 단선 시험까지 다시 진행하도록 요청합니다.' } })
   return out
 }
+/** 결함 문제의 바탕이 되는 정답 로직과 시험 항목 */
+export const quizBase = (l: Lesson): [Project, Case[]] => l.solo ? [l.solo.answer(), l.solo.cases] : l.id === 'L16' ? [a16(), l.review.cases] : [l.follow!.answer(), l.follow!.cases]
+/** 바탕이나 바꿀 후보가 달라지면 값이 바뀐다. 다르면 npm run quiz로 표를 다시 만든다. */
+export const stamp = (a: Project, cases: Case[], pool: Mut[]) => { let h = 0; for (const c of JSON.stringify([a.nodes, a.edges, a.wiring, a.contacts, cases, pool.map(m => m.d.title)])) h = Math.imul(h, 31) + c.charCodeAt(0) | 0; return h }
 const pause = () => new Promise(r => setTimeout(r))
-/** 같은 번호면 언제나 같은 문제가 나온다 */
-export async function makeQuiz(a: Project, cases: Case[], no: number, count = 2, alive = () => true): Promise<Quiz | null> {
-  const r = rng(no * 7919 + a.nodes.length), pool = mutants(a), got: Mut[] = []; let p = a, failed = new Set<string>(), tries = 0
-  while (pool.length && got.length < count && tries++ < 40) {
-    if (!alive()) return null
-    const m = pool.splice(Math.floor(r() * pool.length), 1)[0], bad = new Set<string>(); let q: Project
-    try { q = m.apply(p) } catch { continue }
-    for (const c of cases) { if (!runCase(q, c).ok) bad.add(c.name); await pause() }
-    const fresh = [...bad].some(x => !failed.has(x)) && [...failed].every(x => bad.has(x))
-    if (bad.size && bad.size <= Math.ceil(cases.length * .7) && fresh) { got.push(m); p = q; failed = bad }
+export const fails = (q: Project, cases: Case[]) => cases.reduce((b, c, i) => b | (runCase(q, c).ok ? 0 : 1 << i), 0)
+const bits = (x: number) => { let n = 0; for (; x; x &= x - 1) n++; return n }
+/** 같은 번호면 언제나 같은 문제가 나온다. 후보마다 불합격하는 항목은 미리 계산한 표에서 읽고, 완성된 문제만 한 번 시험한다. */
+export async function makeQuiz(id: string, a: Project, cases: Case[], no: number, count = 2, alive = () => true): Promise<Quiz | null> {
+  const r = rng(no * 7919 + a.nodes.length), all = mutants(a), t = (table as Record<string, { stamp: number; fail: number[] }>)[id]
+  if (!t || t.stamp !== stamp(a, cases, all)) throw new Error('결함 문제 표가 과정과 맞지 않습니다.')
+  const max = Math.ceil(cases.length * .7)
+  for (let turn = 0; turn < 12; turn++) {
+    const pool = all.map((m, i) => ({ m, f: t.fail[i] })).filter(x => x.f && bits(x.f) <= max), got: Mut[] = []; let p = a, seen = 0
+    while (pool.length && got.length < count) {
+      const { m, f } = pool.splice(Math.floor(r() * pool.length), 1)[0]; if (!(f & ~seen) || !(seen & ~f) && seen || bits(seen | f) > max) continue
+      try { p = m.apply(p) } catch { continue } got.push(m); seen |= f
+    }
+    let bad = 0; for (let i = 0; i < cases.length; i++) { await pause(); if (!alive()) return null; if (!runCase(p, cases[i]).ok) bad |= 1 << i }
+    if (got.length && bits(bad) >= got.length && bits(bad) < cases.length && !(seen & ~bad)) return { no, p, defects: got.map(m => m.d) }
   }
-  return got.length ? { no, p, defects: got.map(m => m.d) } : null
+  return null
 }

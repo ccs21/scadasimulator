@@ -3,19 +3,20 @@ import { describe, expect, it } from 'vitest'
 import { runCase } from '../src/engine'
 import { parseProject } from '../src/files'
 import { makeMacro, unMacro } from '../src/flat'
-import { quizBase } from '../src/Guide'
 import { LESSONS } from '../src/lessons'
-import { makeQuiz } from '../src/mutate'
+import { makeQuiz, mutants, quizBase, stamp } from '../src/mutate'
+import table from '../src/quiz-table.json'
 import { Project } from '../src/model'
 
 const L = (no: number) => LESSONS[no - 1], roundTrip = (p: Project) => parseProject(JSON.stringify({ project: p }))
 describe('결함 문제', () => {
-  for (const no of [1, 2, 3, 4, 5, 6, 7, 8, 9]) it(`과정 ${no}: 문제가 만들어지고 시험에서 드러난다`, async () => {
-    const [a, cs] = quizBase(L(no)), q = await makeQuiz(a, cs, 27, 2); expect(q).not.toBeNull()
+  it('미리 계산한 표가 지금 과정과 맞다(다르면 npm run quiz)', () => { for (const l of LESSONS) { const [a, cs] = quizBase(l); expect([l.id, (table as Record<string, { stamp: number }>)[l.id]?.stamp]).toEqual([l.id, stamp(a, cs, mutants(a))]) } })
+  for (const no of LESSONS.map(l => l.no)) it(`과정 ${no}: 문제가 만들어지고 시험에서 드러난다`, async () => {
+    const [a, cs] = quizBase(L(no)), q = await makeQuiz(L(no).id, a, cs, 27, 2); expect(q).not.toBeNull()
     const bad = cs.filter(c => !runCase(q!.p, c).ok).length; expect(bad).toBeGreaterThanOrEqual(q!.defects.length); expect(bad).toBeLessThan(cs.length)
   }, 60000)
   it('같은 번호는 같은 문제, 다른 번호는 다른 문제', async () => {
-    const [a, cs] = quizBase(L(3)), t = async (n: number) => (await makeQuiz(a, cs, n, 2))!.defects.map(d => d.title).join()
+    const [a, cs] = quizBase(L(3)), t = async (n: number) => (await makeQuiz('L3', a, cs, n, 2))!.defects.map(d => d.title).join()
     expect(await t(5)).toBe(await t(5)); expect(new Set([await t(1), await t(2), await t(3), await t(4)]).size).toBeGreaterThan(1)
   }, 60000)
 })

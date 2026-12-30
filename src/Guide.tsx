@@ -1,10 +1,9 @@
 // 과정 안내: 따라 만들기, 혼자 만들기, 업체 로직 검토, 결함 문제
 import { useEffect, useRef, useState } from 'react'
 import { Case, CaseResult, runCase, Sim } from './engine'
-import { a16 } from './courses/plant'
 import { Defect, Lesson, Screen } from './lessons'
 import { Project } from './model'
-import { makeQuiz } from './mutate'
+import { makeQuiz, quizBase } from './mutate'
 import { pointRows, pointSheet, reviewReport } from './report'
 import { signals } from './model'
 import { saveText } from './files'
@@ -45,10 +44,9 @@ function Solo({ l, work, setWork, change, replay, markPass, enter, teacher }: P)
     {!R.busy && work.results?.every(r => r.ok) && <button className="primary" onClick={() => enter(l, 'review')}>검토와 커미셔닝 시작</button>}
     <h4>힌트</h4>{s.hints.slice(0, n).map(h => <p key={h} className="hint">{h}</p>)}{n < s.hints.length ? <button onClick={() => setWork({ hints: work.hints + 1 })}>힌트 보기 ({work.hints}/{s.hints.length})</button> : <button onClick={() => change(() => s.answer())}>모범 답안 불러오기</button>}</aside>
 }
-export const quizBase = (l: Lesson): [Project, Case[]] => l.solo ? [l.solo.answer(), l.solo.cases] : l.id === 'L16' ? [a16(), l.review.cases] : [l.follow!.answer(), l.follow!.cases]
 function Quizzes(x: P) {
   const { l, work, setWork } = x, R = useRunner(), [no, setNo] = useState(() => 1 + Math.floor(Math.random() * 999)), [cnt, setCnt] = useState(2), q = work.quiz
-  const make = async (no: number) => { const id = ++R.live.current; R.setBusy('문제를 만드는 중입니다'); const [a, cs] = quizBase(l), z = await makeQuiz(a, cs, no, cnt, () => R.live.current === id); if (R.live.current !== id) return; R.setBusy(''); if (z) { setWork({ quiz: z, p: z.p, past: [], next: [], judge: {}, points: {}, notes: {}, memo: '', submitted: false, real: undefined, results: undefined }); x.sim.update(z.p) } else x.setMsg('이 번호로는 문제를 만들지 못했습니다. 다른 번호를 넣으세요.') }
+  const make = async (no: number) => { const id = ++R.live.current; R.setBusy('문제를 만드는 중입니다'); const [a, cs] = quizBase(l), z = await makeQuiz(l.id, a, cs, no, cnt, () => R.live.current === id); if (R.live.current !== id) return; R.setBusy(''); if (z) { setWork({ quiz: z, p: z.p, past: [], next: [], judge: {}, points: {}, notes: {}, memo: '', submitted: false, real: undefined, results: undefined }); x.sim.update(z.p) } else x.setMsg('이 번호로는 문제를 만들지 못했습니다. 다른 번호를 넣으세요.') }
   const form = <div className="quizf"><label>문제 번호<input type="number" min="1" max="9999" value={no} onChange={e => { const v = e.target.valueAsNumber; if (v >= 1 && v <= 9999) setNo(Math.floor(v)) }} /></label><label>결함 수<select value={cnt} onChange={e => setCnt(+e.target.value)}><option value="1">1개</option><option value="2">2개</option><option value="3">3개</option></select></label><button className="primary" disabled={!!R.busy} onClick={() => void make(no)}>문제 만들기</button>{R.busy && <p role="status">{R.busy}. 큰 과정은 몇 초 걸립니다.</p>}</div>
   if (!q) return <aside className="guide"><h3>결함 문제</h3><p>정답 로직에 결함을 숨겨 새 문제를 만듭니다. 시험으로 결함을 찾아 원인과 수정 요청을 적어 보세요. 과정과 번호, 결함 수가 같으면 언제나 같은 문제가 나오므로, 여러 사람이 같은 문제를 풀 수 있습니다.</p>{form}</aside>
   const [, cs] = quizBase(l)

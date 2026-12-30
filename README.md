@@ -31,6 +31,7 @@ npm ci
 npm run dev     # 개발용 실행
 npm test        # 엔진, 과정 정답, 도움말 누락 시험
 npm run build   # dist/index.html 생성
+npm run quiz    # 과정 정답이나 시험을 고친 뒤 결함 문제 표 다시 계산(10분 이상)
 npm run e2e     # 빌드한 파일의 화면 시험(크롬 필요)
 sh desktop/build.sh       # dist/scada-simulator.exe 생성(Go 필요)
 node test/windows.mjs     # 윈도우에서 exe 시험
