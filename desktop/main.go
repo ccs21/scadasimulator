@@ -60,10 +60,12 @@ func box(text string, flags uint32) int32 {
 	r, _ := windows.MessageBox(windows.HWND(hwnd), u16(text), u16(title), flags)
 	return r
 }
-func fail(text string) { box(text, windows.MB_ICONERROR) }
+func fail(text string) { log.Print(text); box(text, windows.MB_ICONERROR) }
+
+// 창과 WebView2(COM)는 처음 스레드에서만 다뤄야 한다. 라이브러리의 COM 초기화와 같은 스레드로 고정한다.
+func init() { runtime.LockOSThread() }
 
 func main() {
-	runtime.LockOSThread()
 	log.SetOutput(io.Discard)
 	exe, err := os.Executable()
 	if err != nil {
@@ -83,7 +85,11 @@ func main() {
 		fail("임시 파일을 만들 수 없습니다.\n" + err.Error())
 		os.Exit(1)
 	}
+	out, _ := os.Create(filepath.Join(dir, "log.txt")) // 문제를 찾을 때만 쓰며 임시 폴더와 함께 지워진다.
+	log.SetOutput(out)
 	code := run(dir, tmp)
+	log.SetOutput(io.Discard)
+	out.Close()
 	windows.CloseHandle(lock)
 	clean(root, dir)
 	os.Exit(code)
@@ -139,7 +145,9 @@ func run(dir, tmp string) int {
 		fail("화면 표시가 중단되었습니다. 프로그램을 닫고 다시 실행하세요.")
 	}
 	view.WebResourceRequestedCallback = serve
+	log.Print("WebView2 시작")
 	view.Embed(hwnd)
+	log.Print("WebView2 준비됨")
 	if s, err := view.GetSettings(); err == nil {
 		s.PutAreDefaultContextMenusEnabled(false)
 		s.PutAreDevToolsEnabled(false)
@@ -151,6 +159,7 @@ func run(dir, tmp string) int {
 	view.AddWebResourceRequestedFilter("*", edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)
 	view.Navigate(origin)
 	view.Focus()
+	log.Print("화면 표시 요청")
 
 	var m struct {
 		hwnd           uintptr

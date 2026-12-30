@@ -22,7 +22,7 @@ const command = (h, id) => ps(WIN + `[W.U]::PostMessage([IntPtr]${h},0x111,${id}
 
 const f0 = files(), r0 = reg()
 let p = start(9333)
-const b = await until(() => chromium.connectOverCDP('http://127.0.0.1:9333'), 40000); if (!b) { shot('시작실패'); throw new Error('화면에 연결하지 못했습니다. exe 상태: ' + (alive(p) ? '실행 중' : p.exitCode)) }
+const b = await until(() => chromium.connectOverCDP('http://127.0.0.1:9333'), 40000); if (!b) { shot('시작실패'); try { console.log(readFileSync(join(TMP, `${p.pid}`, 'log.txt'), 'utf8')) } catch (e) { console.log(e.message) } console.log(ps('Get-CimInstance Win32_Process -Filter "name=\'msedgewebview2.exe\'" | % CommandLine').slice(0, 3000)); throw new Error('화면에 연결하지 못했습니다. exe 상태: ' + (alive(p) ? '실행 중' : p.exitCode)) }
 const pg = await until(() => b.contexts()[0].pages()[0]); pg.setDefaultTimeout(8000)
 const B = n => pg.getByRole('button', { name: n, exact: true })
 ok(await pg.getByText('v' + JSON.parse(readFileSync('package.json')).version).count() === 1, '첫 화면과 버전 표시')

@@ -3,9 +3,14 @@
 자동제어 경험이 없는 직원이 PLC 결선, 펑션블록 로직, 시험과 커미셔닝을 연습하는 프로그램입니다.
 
 ## 실행
-`release/scada-simulator.html` 파일을 내려받아 크롬이나 엣지로 엽니다. 설치와 인터넷 연결이 필요 없습니다.
+[릴리즈](https://github.com/ccs21/scadasimulator/releases)에서 `scada-simulator.exe`를 내려받아 실행합니다. 설치가 필요 없습니다. 윈도우 10, 11(64비트)과 WebView2 런타임이 필요하며, 윈도우 11에는 기본으로 들어 있습니다.
 
-프로그램은 스스로 파일을 만들거나 브라우저 저장소에 기록하지 않습니다. “저장”을 누를 때만 사용자가 고른 위치에 파일을 만듭니다.
+exe를 쓸 수 없으면 `scada-simulator.html`을 크롬이나 엣지로 엽니다.
+
+실행하는 동안 exe 옆에 `시뮬레이터_임시파일` 폴더가 생기고 닫으면 지워집니다. 프로그램은 AppData와 %TEMP%에 파일을 만들지 않습니다. 저장 파일은 “저장”을 눌러 고른 위치에만 생깁니다.
+
+## 버전
+`판올림.기능추가.버그픽스` 순서입니다. `package.json`의 버전을 올리고 `docs/releases/v버전.md`를 쓴 뒤 같은 이름의 태그(`v1.0.0`)를 올리면 시험을 거쳐 릴리즈가 만들어집니다.
 
 ## 1단계 범위
 - 결선, 로직, 결과 화면
@@ -20,6 +25,8 @@ npm run dev     # 개발용 실행
 npm test        # 엔진, 과정 정답, 도움말 누락 시험
 npm run build   # dist/index.html 생성
 npm run e2e     # 빌드한 파일의 화면 시험(크롬 필요)
+sh desktop/build.sh       # dist/scada-simulator.exe 생성(Go 필요)
+node test/windows.mjs     # 윈도우에서 exe 시험
 ```
 
 | 파일 | 내용 |
@@ -31,5 +38,6 @@ npm run e2e     # 빌드한 파일의 화면 시험(크롬 필요)
 | `src/lessons.ts` | 과정 내용, 정답, 업체 로직 |
 | `src/help.ts` | 도움말, 용어, 설명서 |
 | `src/main.tsx`, `src/Flow.tsx`, `src/Help.tsx` | 화면 |
+| `desktop/main.go` | exe 창, 저장 창, 임시 파일 정리 |
 
 사용한 공개 소프트웨어의 라이선스는 `THIRD-PARTY-NOTICES.txt`에 있습니다.
