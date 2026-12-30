@@ -9,6 +9,7 @@ import { BLOCK_HELP } from './help'
 import { Lesson, LESSONS, Screen } from './lessons'
 import { channels, chName, chOf, Com, contactOf, emptyProject, EQ, Eq, LNode, Project, signals } from './model'
 import './style.css'
+import { version } from '../package.json'
 
 type Phase = 'follow' | 'solo' | 'review' | 'free'
 interface Work { p: Project; past: Project[]; next: Project[]; step: number; judge: Record<string, 'pass' | 'fail'>; memo: string; submitted: boolean; results?: CaseResult[]; hints: number; latched: number[] }
@@ -17,7 +18,13 @@ const SCREENS: [Screen, string][] = [['wiring', '1 결선'], ['logic', '2 로직
 const newWork = (p: Project): Work => ({ p, past: [], next: [], step: 0, judge: {}, memo: '', submitted: false, hints: 0, latched: [] })
 const uid = () => 'n' + Math.random().toString(36).slice(2, 9)
 
+// exe로 실행할 때는 윈도우 저장 창을 exe가 대신 연다.
+const host = (window as unknown as { chrome?: { webview?: { postMessage: (s: string) => void } } }).chrome?.webview
 async function saveText(name: string, text: string, ext: string) {
+  if (host) return new Promise<boolean>((ok, no) => {
+    (window as unknown as { __saved: (v: boolean, m: string) => void }).__saved = (v, m) => m ? no(new Error(m)) : ok(v)
+    host.postMessage(JSON.stringify({ Kind: 'save', Name: name, Text: text }))
+  })
   const w = window as unknown as { showSaveFilePicker?: (o: object) => Promise<{ createWritable: () => Promise<{ write: (s: string) => Promise<void>; close: () => Promise<void> }> }> }
   if (w.showSaveFilePicker) try {
     const f = await (await w.showSaveFilePicker({ suggestedName: name, types: [{ accept: { [ext === '.json' ? 'application/json' : 'text/plain']: [ext] } }] })).createWritable()
@@ -48,7 +55,7 @@ function App() {
   const change = (f: (p: Project) => Project, t = '') => {
     const w = works.current.get(key); if (!w || (at?.ph === 'review' && !w.submitted)) return
     const q = f(w.p); if (q === w.p) return
-    const merge = t && t === tag.current; tag.current = t; dirty.current = true
+    const merge = t && t === tag.current; tag.current = t; setDirty(true)
     sim.current.update(q); setWork({ p: q, past: merge ? w.past : [...w.past.slice(-99), w.p], next: [], results: undefined })
   }
   const undo = (d: 1 | -1) => {
@@ -99,12 +106,13 @@ function App() {
     let py = y ?? 0; if (y === undefined) while (p.nodes.some(n => Math.abs(n.x - col) < 180 && Math.abs(n.y - py) < 90)) py += 100
     change(p => ({ ...p, nodes: [...p.nodes, { id, type: t, x: Math.round((x ?? col) / 10) * 10, y: Math.round(py / 10) * 10, ...(sig ? { sig } : {}), ...(BLOCKS[t].vary ? { n: 2 } : {}), ...(BLOCKS[t].time ? { pt: 5000 } : {}) }] })); setSel([id]); if (x === undefined) setFocus(`*#${id}`)
   }
-  const save = async () => { if (await saveText(`교육과제-${at?.l?.title ?? '프리모드'}.json`, JSON.stringify({ app: 'scada-sim', version: 1, project: p }, null, 1), '.json')) { dirty.current = false; setMsg('저장했습니다.') } }
+  const setDirty = (v: boolean) => { if (dirty.current !== v) { dirty.current = v; host?.postMessage(JSON.stringify({ Kind: 'dirty', Dirty: v })) } }
+  const save = async () => { try { if (await saveText(`교육과제-${at?.l?.title ?? '프리모드'}.json`, JSON.stringify({ app: 'scada-sim', version: 1, project: p }, null, 1), '.json')) { setDirty(false); setMsg('저장했습니다.') } } catch (e) { setMsg((e as Error).message) } }
   const open = async (f?: File) => { if (!f) return; try { const q = parseProject(await f.text()); if (at?.l) works.current.set('free:free', newWork(q)), enter(undefined, 'free'); else change(() => q); setMsg('파일을 열었습니다.') } catch (e) { setMsg(e instanceof SyntaxError ? '읽을 수 없는 파일입니다. 이 프로그램에서 저장한 .json 파일을 고르세요.' : (e as Error).message) } }
   const markPass = (k: string) => setPassed(x => x.includes(k) ? x : [...x, k])
 
   const helpEl = help !== null && <Help topic={help} setTopic={setHelp} close={() => setHelp(null)} />
-  if (!at || !work) return <div className="shell"><header className="top"><h1>데이터센터 자동제어 교육 시뮬레이터</h1><span className="grow" /><button onClick={() => setHelp('g:start')}>도움말 (F1)</button></header>
+  if (!at || !work) return <div className="shell"><header className="top"><h1>데이터센터 자동제어 교육 시뮬레이터 <small>v{version}</small></h1><span className="grow" /><button onClick={() => setHelp('g:start')}>도움말 (F1)</button></header>
     <div className="row"><main className="home">
       <p className="lead">결선하고, 로직을 만들고, 동작을 확인합니다. 처음이면 과정 1의 따라 만들기부터 시작하세요.</p>
       {LESSONS.map(l => <section key={l.id} className="course"><div className="cn">{l.no}</div><div><h2>{l.title}</h2><p>{l.goal}</p></div><div className="phases">{(['follow', 'solo', 'review'] as Phase[]).map(ph => <button key={ph} onClick={() => enter(l, ph)}>{passed.includes(`${l.id}:${ph}`) && <b>✓ </b>}{PHASE[ph]}</button>)}</div></section>)}
@@ -237,7 +245,7 @@ function Guide({ l, ph, work, setWork, sim, screen, go, change, replay, markPass
   const report = () => {
     const d = new Date(), r = real(), L = [`커미셔닝 검토 보고서`, `과정: ${l.no}. ${l.title}`, `작성일: ${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, '', '[시험 결과]']
     cs.forEach((c, k) => L.push(`${k + 1}. ${c.name}: ${work.judge[c.name] === 'pass' ? '합격' : '불합격'}`, `   조작: ${c.make}`, `   기대: ${c.expect}`, `   실제: ${r[k].detail}`)); L.push('', '[원인과 수정 요청]', work.memo || '(작성하지 않음)')
-    void saveText(`검토보고서-${l.title}.txt`, '\uFEFF' + L.join('\r\n'), '.txt').then(v => v && setMsg('보고서를 저장했습니다.'))
+    void saveText(`검토보고서-${l.title}.txt`, '\uFEFF' + L.join('\r\n'), '.txt').then(v => v && setMsg('보고서를 저장했습니다.')).catch((e: Error) => setMsg(e.message))
   }
   return <aside className="guide"><p>{l.review.intro}</p>{seq}<h3>시험 항목</h3>{cs.map((c, k) => { const v = work.judge[c.name]; const r = work.submitted ? real()[k] : null, hit = r && (r.ok ? 'pass' : 'fail') === v
     return <div className="case" key={c.name}><b>{k + 1}. {c.name}</b><p>조작: {c.make}</p><p>기대: {c.expect}</p><div className="btns"><button onClick={() => replay(c)}>재현</button><span className="seg">{(['pass', 'fail'] as const).map(x => <button key={x} disabled={work.submitted} aria-pressed={v === x} onClick={() => setWork({ judge: { ...work.judge, [c.name]: x } })}>{x === 'pass' ? '합격' : '불합격'}</button>)}</span></div>{r && <p className={hit ? 'good' : 'poor'}>{hit ? '맞게 판정했습니다. ' : '다시 확인하세요. '}{r.detail}</p>}</div> })}
