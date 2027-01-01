@@ -5,7 +5,7 @@ const SHOTS = process.env.SHOTS ?? 'shots'; mkdirSync(SHOTS, { recursive: true }
 const b = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] })
 const pg = await b.newPage({ viewport: { width: 1440, height: 860 } }); pg.setDefaultTimeout(5000); const errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => m.type() === 'error' && errs.push(m.text())); pg.on('request', r => { if (!/^(file|data|blob):/.test(r.url())) errs.push('외부 요청 ' + r.url()) })
 await pg.goto(new URL('../../dist/index.html', import.meta.url).href); const shot = n => pg.screenshot({ path: `${SHOTS}/${n}.png` }), B = (n, exact = true) => pg.getByRole('button', { name: n, exact })
-await pg.locator('.course').nth(2).getByRole('button', { name: '검토' }).click(); await B('2 로직').click(); await pg.waitForTimeout(600); await shot('6vendor')
+await pg.locator('.course').nth(2).locator('summary').click(); await pg.locator('.course').nth(2).getByRole('button', { name: '검토' }).click(); await B('2 로직').click(); await pg.waitForTimeout(600); await shot('6vendor')
 await B('10배').click(); await B('재현').nth(1).click(); await pg.waitForTimeout(3200); await B('일시정지').click(); await shot('7replay'); await B('2 로직').click(); await pg.waitForTimeout(500); await shot('8live')
 const g = pg.locator('.guide'); const ans = ['합격', '합격', '불합격', '합격', '불합격', '합격']; for (let i = 0; i < 6; i++) await g.locator('.case').nth(i).getByRole('button', { name: ans[i], exact: true }).click(); await B('제출').click(); console.log(await g.getByText(/개를 맞게/).textContent()); await pg.waitForTimeout(200); await shot('9review')
 // 혼자: 모범 답안 채점
