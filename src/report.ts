@@ -23,4 +23,3 @@ export function reviewReport(x: { course: string; quiz?: number; author: string;
 <h2>3. 종합 의견</h2><p>${esc(x.opinion || '(적지 않음)').replace(/\n/g, '<br>')}</p>
 <h2>4. 포인트 점검표</h2>${table(['포인트', '종류', '채널 또는 주소', '접점, 신호, 형식', '결과', '비고'], pointRows(x.p, x.points))}${x.model ? `<h2>5. 모범 답안</h2>${table(['결함', '원인', '수정 요청'], x.model.map(m => [m.title, m.cause, m.fix]))}` : ''}`)
 }
-export const varSheet = (title: string, rows: string[][]) => page(`포인트 점검표: ${title}`, `<p>포인트를 하나씩 작동시켜 현장 기기와 PLC의 값이 같은지 확인하고 적습니다.</p><p>점검자: ____________　점검일: ____________</p>${table(['포인트', '종류', '주소', '형식', '결과', '비고'], rows.map(r => [...r, '', '']))}`)

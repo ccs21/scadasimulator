@@ -8,11 +8,10 @@ import { isMacro, makeMacro, unMacro } from './flat'
 import { Flow } from './Flow'
 import { Guide, SCREENS } from './Guide'
 import { Help } from './Help'
-import { Import } from './Import'
 import { Lesson, LESSONS, Screen } from './lessons'
 import { emptyProject, isOut, LEdge, LNode, Macro, Project } from './model'
 import { Equip, Inspector, Palette } from './Palette'
-import { Result, View } from './Result'
+import { MapSize, Result, View } from './Result'
 import { Wiring } from './Wiring'
 import { newWork, PHASE, Phase, Work } from './ui'
 import './style.css'
@@ -26,7 +25,7 @@ type Snap = { t: number; events: Sim['events']; s: ReturnType<Sim['snapshot']>; 
 function App() {
   const [at, setAt] = useState<{ l?: Lesson; ph: Phase } | null>(null)
   const works = useRef(new Map<string, Work>()), [, draw] = useReducer((x: number) => x + 1, 0)
-  const [last, setLast] = useState<{ l?: Lesson; ph: Phase } | null>(null), [page, setPage] = useState(0), [view, setView] = useState<View>('list'), [teacher, setTeacher] = useState(false), [hints, setHints] = useState(true), [imp, setImp] = useState(false)
+  const [last, setLast] = useState<{ l?: Lesson; ph: Phase } | null>(null), [page, setPage] = useState(0), [view, setView] = useState<View>('list'), [map, setMap] = useState<MapSize>('half'), [teacher, setTeacher] = useState(false), [hints, setHints] = useState(true)
   const [screen, setScreen] = useState<Screen>('wiring'), [help, setHelp] = useState<string | null>(null), [sel, setSel] = useState<string[]>([]), [focus, setFocus] = useState<string>()
   const [running, setRunning] = useState(false), [speed, setSpeed] = useState(1), [testing, setTesting] = useState(false), [msg, setMsg] = useState(''), [passed, setPassed] = useState<string[]>([])
   const sim = useRef(new Sim(emptyProject())), rel = useRef<Record<string, number>>({}), down = useRef<Record<string, number>>({}), script = useRef<Case['acts']>([]), tag = useRef(''), dirty = useRef(false), file = useRef<HTMLInputElement>(null)
@@ -116,12 +115,11 @@ function App() {
 
   const helpEl = help !== null && <Help topic={help} setTopic={setHelp} close={() => setHelp(null)} teacher={teacher} setTeacher={setTeacher} />
   const chip = teacher && <span className="chip">강사 모드</span>
-  if (imp) return <div className="shell"><header className="top"><button onClick={() => setImp(false)}>돌아가기</button><h1>업체 백업 보기</h1><span className="grow" /><button onClick={() => setHelp('g:import')}>도움말 (F1)</button></header><div className="row"><Import use={(q, m) => { setImp(false); load(q, m) }} />{helpEl}</div></div>
   if (!at || !work) return <div className="shell"><header className="top"><h1>데이터센터 자동제어 교육 시뮬레이터 <small>v{version}</small></h1>{chip}<span className="grow" /><button onClick={() => setHelp('g:teacher')}>강사용</button><button onClick={() => setHelp('g:start')}>도움말 (F1)</button></header>
     <div className="row"><main className="home">
       {last && <div className="back"><button className="primary" autoFocus onClick={() => setAt(last)}>← 돌아가기</button><span>하던 과정: <b>{last.l ? `${last.l.no}. ${last.l.title}, ${PHASE[last.ph]}` : '프리모드'}</b></span></div>}
       <p className="lead">결선하고, 로직을 만들고, 동작을 확인합니다. 처음이면 과정 1의 따라 만들기부터 시작하세요.</p>
-      <div className="extra"><button onClick={() => enter(undefined, 'free')}><b>프리모드</b><span>설비를 골라 로직을 자유롭게 만듭니다.</span></button><button onClick={() => setImp(true)}><b>업체 백업 보기</b><span>LS XG5000 프로젝트와 변수 목록을 읽습니다.</span></button></div>
+      <div className="extra"><button onClick={() => enter(undefined, 'free')}><b>프리모드</b><span>설비를 골라 로직을 자유롭게 만듭니다.</span></button></div>
       {[...new Set(LESSONS.map(l => l.part))].map(part => <section key={part}><h2 className="part">{part}</h2>{LESSONS.filter(l => l.part === part).map(l => <div key={l.id} className="course"><div className="cn">{l.no}</div><div><h3>{l.title}</h3><p>{l.goal}</p></div><div className="phases">{phases(l).map(ph => <button key={ph} onClick={() => enter(l, ph)}>{passed.includes(`${l.id}:${ph}`) && <b>✓ </b>}{PHASE[ph]}</button>)}</div></div>)}</section>)}
       <p className="dim">이 프로그램은 스스로 파일을 남기지 않으므로, 창을 닫기 전에 필요한 작업을 저장하세요.</p>
     </main>{helpEl}</div></div>
@@ -143,7 +141,7 @@ function App() {
         {screen === 'wiring' && <Wiring p={p} change={change} locked={locked} sim={s} testing={testing} press={press} draw={draw} why={setHelp} free={!at.l} />}
         {screen === 'logic' && <><Pages p={p} page={pg} setPage={i => { setPage(i); setSel([]) }} change={change} locked={locked} /><div className="logic"><Palette p={p} add={add} locked={locked} lib={lib.current} /><div className="canvas"><Flow key={key + pg} p={p} page={pg} sim={s} live={s.started && s.logicOn} sel={sel} focus={focus} bad={new Set(locked ? [] : issues.filter(i => i.level === '오류' && i.node).map(i => i.node!))} readOnly={locked} onSel={setSel} onChange={change} onDrop={add} />
           {!p.nodes.some(n => (n.page ?? 0) === pg) && <div className="empty">왼쪽 목록에서 블록을 누르거나 끌어다 놓으세요.</div>}</div><Inspector p={p} sel={sel} change={change} remove={remove} locked={locked} openHelp={t => setHelp('b:' + t)} group={group} copy={copy} ungroup={id => { change(p => unMacro(p, id)); setSel([]) }} /></div></>}
-        {screen === 'result' && <Result p={p} sim={s} press={press} draw={draw} view={view} setView={setView} ghost={ghost.current} setGhost={setGhost} saved={saved.current} snap={snap} show={id => { show(id); go('logic') }} />}
+        {screen === 'result' && <Result p={p} sim={s} press={press} draw={draw} view={view} setView={setView} map={map} setMap={setMap} ghost={ghost.current} setGhost={setGhost} saved={saved.current} snap={snap} show={id => { show(id); go('logic') }} />}
         {screen !== 'result' && locked && <p className="issues dim">점검 결과는 제출한 뒤에 나옵니다. 먼저 직접 찾아보세요.</p>}{screen !== 'result' && !locked && (hints || at.l) && <Issues list={issues.filter(i => i.screen === screen)} pick={i => { setHelp('c:' + i.code); if (i.node) show(i.node) }} />}
       </main>{helpEl}
     </div></div>

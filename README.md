@@ -19,9 +19,8 @@ WebView2와 윈도우 저장 창은 윈도우 구성 요소라서 자체 기록(
 - 과정마다 따라 만들기, 혼자 만들기(자동 채점), 검토와 커미셔닝, 결함 문제. 과정 16은 검토와 결함 문제만 있습니다.
 - DI, DO, AI, AO 결선과 장비 통신 주소표
 - 펑션블록 62종, 로직 페이지, 여러 블록을 하나로 묶기
-- 동작 순서, 추세 그래프, 계통도, 원인 추적
+- 기동 과정이 움직이는 계통도, 동작 순서, 추세 그래프, 원인 추적
 - 시험 보고서와 포인트 점검표(HTML)
-- 업체 백업 보기: LS XG5000 프로젝트(.xgwx)의 기본 래더, XG5000과 사이먼 CICON에서 내보낸 변수 목록(CSV)
 
 가상 설비의 온도와 압력은 교육용 간이 계산입니다. 실제 설비의 설계나 조정값으로 쓰지 않습니다.
 
@@ -44,10 +43,9 @@ node test/windows.mjs     # 윈도우에서 exe 시험
 | `src/model.ts`, `src/checks.ts` | 설비와 포인트, 결선과 로직 점검 |
 | `src/courses/`, `src/lessons.ts` | 과정 내용, 정답, 업체 로직 |
 | `src/mutate.ts`, `src/report.ts` | 결함 문제, 시험 보고서 |
-| `src/backup.ts`, `src/bunzip.ts` | 업체 백업 읽기 |
 | `src/files.ts` | 저장과 열기 |
 | `src/help.ts` | 도움말, 용어, 설명서 |
 | `src/*.tsx` | 화면 |
 | `desktop/main.go` | exe 창, 저장 창, 임시 파일 정리 |
 
-LS 프로젝트 파일의 구조는 공개 문서 [xg5000-skill](https://github.com/08yejune-creator/xg5000-skill)(MIT)을 참고해 새로 작성했습니다. 사용한 공개 소프트웨어의 라이선스는 `THIRD-PARTY-NOTICES.txt`에 있습니다.
+사용한 공개 소프트웨어의 라이선스는 `THIRD-PARTY-NOTICES.txt`에 있습니다.
