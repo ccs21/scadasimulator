@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Sim } from '../src/engine'
-import { LESSONS } from '../src/lessons'
+import { LESSONS, SMALL } from '../src/lessons'
 import { evalBlock, newState } from '../src/blocks'
 import { chOf } from '../src/model'
 const wave = (type: string, pt: number, f: (t: number) => boolean, end: number) => { const s = newState({ type }), on: number[] = []; for (let t = 0; t <= end; t += 100) if (evalBlock({ type, pt }, [+f(t)], s, 100)[0]) on.push(t); return on.length ? [on[0], on.at(-1), on.length] : [] }
@@ -29,4 +29,4 @@ it('과정 3 결과 단계를 안내대로 하면 차례로 완료', () => {
   tap('PB2.on'); s.op('MF1.nofb', true); tap('PB1.on'); s.run(16000); expect(s.energized('MF1.y')).toBe(false); s.op('MF1.nofb', false); tap('PB3.on'); expect(r.map(f => f(p, s))).toEqual([true, true, false])
   tap('PB1.on'); s.op('LK1.on', true); s.run(1000); expect(s.energized('MF1.y')).toBe(true); s.op('LK1.on', false); s.run(1000); expect(s.energized('BZ1.y')).toBe(true); tap('PB3.on'); expect(r.map(f => f(p, s))).toEqual([true, true, true])
 })
-it('따라 만들기 안내가 다른 과정을 가리키지 않음', () => { for (const l of LESSONS) for (const x of l.follow?.steps ?? []) expect(x.todo.map(t => typeof t === 'string' ? t : t.t).join() + x.why).not.toMatch(/과정 \d/) })
+it('따라 만들기 안내가 다른 과정을 가리키지 않음', () => { for (const l of [...LESSONS, ...SMALL]) for (const x of l.follow?.steps ?? []) expect(x.todo.map(t => typeof t === 'string' ? t : t.t).join() + x.why + l.follow!.intro).not.toMatch(/과정 \d/) })

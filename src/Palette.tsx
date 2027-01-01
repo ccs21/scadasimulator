@@ -35,6 +35,7 @@ export function Inspector({ p, sel, change, remove, locked, openHelp, group, ung
   const resize = (k: number) => change(p => { const m = { ...n, n: k }, I = new Set(inPorts(m).map(q => q.k)), O = new Set(outPorts(m).map(q => q.k)); return { ...p, nodes: p.nodes.map(x => x.id === n.id ? m : x), edges: p.edges.filter(e => (e.to !== n.id || I.has(e.port)) && (e.from !== n.id || !e.out || O.has(e.out))) } })
   return <div className="insp"><h4>{mac ? '내 블록' : n.type} <small>{mac ? n.type.slice(2) : b!.title}</small></h4>
     {!io && n.type !== 'VW' && n.type !== 'VR' && <label>이름<input disabled={locked} value={n.note ?? ''} placeholder="예: 정지 조건" onChange={e => set({ note: e.target.value }, 'note')} /></label>}
+    {io && <label>포인트<select disabled={locked} value={n.sig ?? ''} onChange={e => set({ sig: e.target.value })}>{!signals(p).some(s => s.id === n.sig) && <option value={n.sig ?? ''}>없는 포인트</option>}{signals(p).filter(s => s.spec.dir === n.type && (s.id === n.sig || placed(p, s))).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
     {(n.type === 'VW' || n.type === 'VR') && <label>변수 이름<input disabled={locked} list="vars" value={n.name ?? ''} placeholder="예: 전체 정지" onChange={e => set({ name: e.target.value }, 'name')} /><datalist id="vars">{[...new Set(p.nodes.filter(x => x.type === 'VW' && x.name).map(x => x.name!))].map(x => <option key={x} value={x} />)}</datalist></label>}
     {b?.vary && <label>{b.vary[3]}<span className="num"><button aria-label="입력 줄이기" disabled={locked || cnt <= b.vary[0]} onClick={() => resize(cnt - 1)}>−</button><b>{cnt}개</b><button aria-label="입력 늘리기" disabled={locked || cnt >= b.vary[1]} onClick={() => resize(cnt + 1)}>+</button></span></label>}
     {b?.time && <label>{PT_LABEL[n.type] ?? '설정 시간(초)'}<Num key={n.id} min="0.1" disabled={locked} v={(n.pt ?? 0) / 1000} set={v => set({ pt: v > 0 ? Math.round(v * 10) * 100 : 0 }, 'pt')} /></label>}
@@ -45,12 +46,13 @@ export function Inspector({ p, sel, change, remove, locked, openHelp, group, ung
     <div className="btns">{!mac && <button onClick={() => openHelp(n.type)}>자세한 설명</button>}{mac && !locked && <button onClick={() => ungroup(n.id)}>풀기</button>}{!locked && <button onClick={remove}>지우기</button>}</div></div>
 }
 
-/** 다른 페이지의 블록과 잇기. 선을 끌 수 없으므로 목록에서 고른다. */
+/** 목록에서 골라 잇기. 다른 페이지에 있거나 멀리 떨어져 선을 끌기 어려운 블록에 쓴다. */
 function Cross({ p, n, change }: { p: Project; n: LNode; change: Change }) {
-  const far = p.nodes.filter(m => (m.page ?? 0) !== (n.page ?? 0)), ps = portsIn(p, n); if (!ps.length || (p.pages?.length ?? 1) < 2 || !far.length) return null
-  const from = (k: string) => p.edges.find(e => e.to === n.id && e.port === k), isFar = (id: string) => far.some(m => m.id === id), list = ps.filter(q => { const e = from(q.k); return !e || isFar(e.from) }); if (!list.length) return null
+  const ps = portsIn(p, n), rest = p.nodes.filter(m => m.id !== n.id), here = n.page ?? 0, pages = p.pages?.length ? p.pages : ['1 페이지']; if (!ps.length || !rest.length) return null
+  const from = (k: string) => p.edges.find(e => e.to === n.id && e.port === k), order = [here, ...pages.map((_, i) => i).filter(i => i !== here)]
   const set = (k: string, v: string) => change(p => { const [a, out] = v.split('|'); return { ...p, edges: [...p.edges.filter(e => !(e.to === n.id && e.port === k)), ...(v ? [{ id: `${a}.${out}-${n.id}-${k}`, from: a, to: n.id, port: k, out }] : [])] } })
-  return <details className="cross" open={list.some(q => from(q.k))}><summary>다른 페이지에서 잇기</summary>{list.map(q => { const e = from(q.k); return <label key={q.k}>{portLabel(p, n, q.k)} 단자<select value={e ? `${e.from}|${e.out ?? portsOut(p, far.find(m => m.id === e.from)!)[0]?.k}` : ''} onChange={x => set(q.k, x.target.value)}><option value="">연결 없음</option>{p.pages!.map((g, i) => { const l = far.filter(m => (m.page ?? 0) === i).flatMap(m => portsOut(p, m).map((o, _, r) => [`${m.id}|${o.k}`, `${nodeName(p, m)}${r.length > 1 ? `의 ${portLabel(p, m, o.k)}` : ''}`])); return l.length > 0 && <optgroup key={i} label={g}>{l.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</optgroup> })}</select></label> })}</details>
+  const opts = order.map(i => [pages[i], rest.filter(m => (m.page ?? 0) === i).sort((a, b) => a.y - b.y || a.x - b.x).flatMap(m => portsOut(p, m).map((o, _, r) => [`${m.id}|${o.k}`, `${nodeName(p, m)}${r.length > 1 ? `의 ${portLabel(p, m, o.k)}` : ''}`]))] as const)
+  return <details className="cross" open={pages.length > 1}><summary>목록에서 골라 잇기</summary>{ps.map(q => { const e = from(q.k), m = e && p.nodes.find(m => m.id === e.from); return <label key={q.k}>{portLabel(p, n, q.k)} 단자<select value={e && m ? `${e.from}|${e.out ?? portsOut(p, m)[0]?.k}` : ''} onChange={x => set(q.k, x.target.value)}><option value="">연결 없음</option>{opts.map(([g, l], i) => l.length > 0 && <optgroup key={i} label={g}>{l.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</optgroup>)}</select></label> })}</details>
 }
 const KINDS: [string, string[]][] = [
   ['제어반과 화면', ['switch', 'button', 'stop', 'lamp', 'buzzer', 'creq', 'sp', 'disp']],

@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BLOCKS, PT_DEF } from './blocks'
 import { check, Issue } from './checks'
 import { Case, clock, Sim } from './engine'
-import { host, parseProject, saveText } from './files'
+import { host, parseProgress, parseProject, Progress, progressText, saveText } from './files'
 import { isMacro, makeMacro, unMacro } from './flat'
 import { Flow } from './Flow'
 import { Guide, SCREENS } from './Guide'
@@ -113,19 +113,27 @@ function App() {
   const setDirty = (v: boolean) => { if (dirty.current !== v) { dirty.current = v; host?.postMessage(JSON.stringify({ Kind: 'dirty', Dirty: v })) } }
   const save = async () => { try { if (await saveText(`교육과제-${at?.l?.title ?? '프리모드'}.json`, JSON.stringify({ app: 'scada-sim', version: 2, project: p }, null, 1))) { setDirty(false); setMsg('저장했습니다.') } } catch (e) { setMsg((e as Error).message) } }
   const load = (q: Project, m: string) => { if (at && !at.l) change(() => q); else { works.current.set('free:free', newWork(q)); enter(undefined, 'free') } setPage(0); setMsg(m) }
-  const open = async (f?: File) => { if (!f) return; try { load(parseProject(await f.text()), '파일을 열었습니다.') } catch (e) { setMsg(e instanceof SyntaxError ? '읽을 수 없는 파일입니다. 이 프로그램에서 저장한 .json 파일을 고르세요.' : (e as Error).message) } }
-  const markPass = (k: string) => setPassed(x => x.includes(k) ? x : [...x, k])
+  const KEEP = ['follow', 'solo', 'free']
+  const saveAll = async () => { try { const w = [...works.current].filter(([k]) => KEEP.includes(k.split(':')[1])).map(([k, w]) => [k, { p: w.p, step: w.step }]); if (await saveText('교육진도.json', progressText({ passed, works: Object.fromEntries(w) }))) { setDirty(false); setMsg('진도를 저장했습니다. 다음에 “진도 불러오기”로 이어서 하세요.') } } catch (e) { setMsg((e as Error).message) } }
+  const openAll = (x: Progress) => {
+    const all = [...LESSONS, ...SMALL], find = (k: string) => { const [id, ph] = k.split(':'), l = all.find(l => l.id === id); return k === 'free:free' ? {} : l && phases(l).includes(ph as Phase) ? { l } : undefined }
+    works.current = new Map(); for (const [k, w] of Object.entries(x.works)) { const a = find(k); if (a && KEEP.includes(k.split(':')[1])) works.current.set(k, { ...newWork(w.p), step: k.endsWith(':follow') ? Math.min(w.step, a.l!.follow!.steps.length) : 0 }) }
+    const ok = x.passed.filter(k => find(k)); setPassed(ok); setRunning(false); setTesting(false); setLast(null); setAt(null); setDirty(false); setMsg(`진도를 불러왔습니다. 마친 단계 ${ok.length}개입니다.`)
+  }
+  const open = async (f?: File) => { if (!f) return; try { const t = await f.text(), g = parseProgress(t); if (g) { if (!dirty.current || confirm('지금 작업 대신 파일의 진도를 불러올까요? 저장하지 않은 작업은 사라집니다.')) openAll(g) } else load(parseProject(t), '파일을 열었습니다.') } catch (e) { setMsg(e instanceof SyntaxError ? '읽을 수 없는 파일입니다. 이 프로그램에서 저장한 .json 파일을 고르세요.' : (e as Error).message) } }
+  const markPass = (k: string) => { setDirty(true); setPassed(x => x.includes(k) ? x : [...x, k]) }
 
   const now = last?.l?.no ?? LESSONS.find(l => !passed.some(k => k.startsWith(`${l.id}:`)))?.no ?? 1
   const helpEl = help !== null && <Help topic={help} setTopic={setHelp} close={() => setHelp(null)} teacher={teacher} setTeacher={setTeacher} />
   const chip = teacher && <span className="chip">강사 모드</span>
-  if (!at || !work) return <div className="shell"><header className="top"><h1>데이터센터 자동제어 교육 시뮬레이터 <small>v{version}</small></h1>{chip}<span className="grow" /><button onClick={() => setHelp('g:teacher')}>강사용</button><button onClick={() => setHelp('g:start')}>도움말 (F1)</button></header>
+  if (!at || !work) return <div className="shell"><header className="top"><h1>데이터센터 자동제어 교육 시뮬레이터 <small>v{version}</small></h1>{chip}<span className="grow" /><button onClick={saveAll}>진도 저장</button><button onClick={() => file.current?.click()}>진도 불러오기</button><input ref={file} type="file" accept=".json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = '' }} /><button onClick={() => setHelp('g:teacher')}>강사용</button><button onClick={() => setHelp('g:start')}>도움말 (F1)</button></header>
     <div className="row"><main className="home">
       {last && <div className="back"><button className="primary" autoFocus onClick={() => setAt(last)}>← 돌아가기</button><span>하던 과정: <b>{last.l ? `${noOf(last.l)}. ${last.l.title}${last.l.sub ? '' : `, ${PHASE[last.ph]}`}` : '프리모드'}</b></span></div>}
+      {msg && <p className="note" role="status">{msg}</p>}
       <p className="lead">결선하고, 로직을 만들고, 동작을 확인합니다. 처음이면 과정 1부터 시작하세요. 과정마다 작은 단품을 하나씩 만들어 확인하고, 그다음에 이어 붙입니다.</p>
       <div className="extra"><button onClick={() => enter(undefined, 'free')}><b>프리모드</b><span>설비를 골라 로직을 자유롭게 만듭니다.</span></button></div>
       {[...new Set(LESSONS.map(l => l.part))].map(part => <section key={part}><h2 className="part">{part}</h2>{LESSONS.filter(l => l.part === part).map(l => <Course key={l.id} l={l} open={l.no === now} passed={passed} enter={enter} />)}</section>)}
-      <p className="dim">이 프로그램은 스스로 파일을 남기지 않으므로, 창을 닫기 전에 필요한 작업을 저장하세요.</p>
+      <p className="dim">이 프로그램은 스스로 파일을 남기지 않습니다. 창을 닫기 전에 위쪽의 “진도 저장”을 누르면, 다음에 마친 단계와 만든 로직을 그대로 불러올 수 있습니다.</p>
     </main>{helpEl}</div></div>
 
   return <div className="shell">

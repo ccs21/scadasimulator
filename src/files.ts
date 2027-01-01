@@ -34,3 +34,11 @@ export function parseProject(s: string): Project {
   if (ids.size !== p.nodes.length) throw new Error('같은 번호의 블록이 두 개 있어 열 수 없습니다.')
   return { ...p, nodes: p.nodes.map(n => (n.page ?? 0) > last || (n.page ?? 0) < 0 ? { ...n, page: 0 } : n), edges: p.edges.filter(e => ids.has(e.from) && ids.has(e.to)) }
 }
+export type Progress = { passed: string[]; works: Record<string, { p: Project; step: number }> }
+/** 여러 과정의 작업과 마친 표시를 한 파일로 저장하고 연다. 보통 과제 파일이면 undefined. */
+export const progressText = (x: Progress) => JSON.stringify({ app: 'scada-sim', version: 2, progress: x })
+export function parseProgress(s: string): Progress | undefined {
+  const x = JSON.parse(s)?.progress as Progress; if (x === undefined) return undefined
+  if (!obj(x) || !Array.isArray(x.passed) || !x.passed.every(str) || !obj(x.works) || Object.keys(x.works).length > 500) throw new Error('진도 파일의 내용이 손상되었습니다.')
+  return { passed: x.passed, works: Object.fromEntries(Object.entries(x.works).map(([k, w]) => [k, { p: parseProject(JSON.stringify({ project: w?.p })), step: Number.isInteger(w.step) && w.step >= 0 ? w.step : 0 }])) }
+}

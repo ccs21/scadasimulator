@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { inPorts, outPorts } from '../src/blocks'
 import { check } from '../src/checks'
 import { runCase, Sim } from '../src/engine'
+import { parseProgress, progressText } from '../src/files'
 import { LNode, Project } from '../src/model'
 import { SMALL } from '../src/courses/steps'
 const only = process.env.NO ? SMALL.filter(l => l.no === +process.env.NO!) : SMALL
@@ -17,4 +18,8 @@ for (const l of only) describe(`${l.no}-${l.sub} ${l.title}`, () => {
     const own = (id: string) => mine(SMALL.find(x => x.id === id)!.follow!.answer()), a = f.start!(), b = f.start!(own); expect([b.nodes.length, b.edges.length]).toEqual([a.nodes.length, a.edges.length])
     const s = new Sim(a), x = real.map(s0 => s0.todo.map(t => typeof t === 'string' ? 0 : t.ok!(a))), y = real.map(s0 => s0.todo.map(t => typeof t === 'string' ? 0 : t.ok!(b))); expect(y).toEqual(x); void s
   })
+})
+it('진도 파일로 저장했다가 그대로 불러온다', () => {
+  const x = { passed: ['S8-1:follow'], works: Object.fromEntries(only.map(l => [`${l.id}:follow`, { p: l.follow!.answer(), step: 2 }])) }; expect(parseProgress(progressText(x))).toEqual(JSON.parse(JSON.stringify(x)))
+  expect(parseProgress('{"project":{}}')).toBeUndefined(); expect(() => parseProgress('{"progress":{"passed":[1],"works":{}}}')).toThrow(); expect(() => parseProgress('{"progress":{"passed":[],"works":{"a":{"p":{}}}}}')).toThrow()
 })

@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { Background, Controls, Handle, MiniMap, Position, ReactFlow, ReactFlowProvider, SelectionMode, useReactFlow, useUpdateNodeInternals, type Edge, type Node, type NodeProps } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { BLOCKS, constOf, Port } from './blocks'
@@ -25,6 +25,7 @@ const nodeTypes = { blk: Block }
 interface Props { p: Project; page: number; sim: Sim; live: boolean; sel: string[]; focus?: string; bad?: Set<string>; readOnly?: boolean; onSel?: (f: (ids: string[]) => string[]) => void; onChange?: (f: (p: Project) => Project, tag?: string) => void; onDrop?: (d: string, x: number, y: number) => void }
 function Inner({ p, page, sim, live, sel, focus, bad, readOnly, onSel, onChange, onDrop }: Props) {
   const rf = useReactFlow(), size = useRef<Record<string, { width: number; height: number }>>({}), mine = p.nodes.filter(n => (n.page ?? 0) === page), ids = new Set(mine.map(n => n.id))
+  const [began] = useState(() => p.nodes.some(n => (n.page ?? 0) === page)) // 빈 화면에서 켜 두면 첫 블록을 놓는 순간 그 블록만 크게 잡힌다
   useEffect(() => { if (!focus) return; const id = focus.split('#')[0], t = setTimeout(() => { if (id[0] === '@') { const [x, y, w, h] = id.slice(1).split(',').map(Number), b = box.current?.getBoundingClientRect(); void rf.setCenter(x + w / 2, y + h / 2, { zoom: Math.max(.5, Math.min(1, (b?.width ?? 800) * .85 / w, (b?.height ?? 500) * .85 / h)), duration: 250 }); return } void rf.fitView({ ...(id === '*' ? { padding: .15, maxZoom: 1 } : { nodes: [{ id }], maxZoom: 1.1 }), duration: 200 }) }, 160); return () => clearTimeout(t) }, [focus])
   const count = useRef(0), box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -48,7 +49,7 @@ function Inner({ p, page, sim, live, sel, focus, bad, readOnly, onSel, onChange,
   const byId = new Map(p.nodes.map(n => [n.id, n])), first = (id: string) => portsOut(p, byId.get(id)!)[0]?.k
   const shown = p.edges.filter(e => ids.has(e.from) && ids.has(e.to))
   const edges: Edge[] = shown.map(e => { const n = byId.get(e.from)!, out = e.out ?? first(e.from), on = live && !isNum(portsOut(p, n), out, n) && sim.val(e.from, e.out); return { id: e.id, source: e.from, target: e.to, sourceHandle: out, targetHandle: e.port, type: 'smoothstep', selected: sel.includes(e.id), className: on ? 'eon' : '' } })
-  return <ReactFlow ref={box} nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ maxZoom: 1, padding: .15 }} minZoom={.2} maxZoom={2} deleteKeyCode={null} selectionMode={SelectionMode.Partial} multiSelectionKeyCode={['Control', 'Meta']}
+  return <ReactFlow ref={box} nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView={began} fitViewOptions={{ maxZoom: 1, padding: .15 }} minZoom={.2} maxZoom={2} deleteKeyCode={null} selectionMode={SelectionMode.Partial} multiSelectionKeyCode={['Control', 'Meta']}
     nodesDraggable={!readOnly} nodesConnectable={!readOnly} connectionRadius={28}
     onNodesChange={cs => {
       for (const c of cs.getByType('dimensions')) if (c.dimensions) size.current[c.id] = { width: c.dimensions.width, height: c.dimensions.height }

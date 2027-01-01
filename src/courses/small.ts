@@ -69,7 +69,7 @@ function carry(A: Project, src: [Lesson, Project | undefined][], give: Set<strin
       if (n.sig && !sigs.has(n.sig)) continue
       const dup = a && at.has(a) ? at.get(a)! : n.sig && isOut(n.type) ? nodes.find(x => x.sig === n.sig)?.id : undefined
       if (dup) { id.set(n.id, dup); continue }
-      const s = a ? sn.get(a)! : undefined, page = t ? t.page : (S.pages?.length ?? 1) > 1 ? n.page : b?.page, m: LNode = own ? { ...n, ...(t ? { pt: t.pt, c: t.c ?? n.c } : {}), ...(t?.n && !GATE.has(t.type) ? { n: t.n } : t?.n ? { n: Math.max(t.n, n.n ?? 2) } : {}), id: pre + n.id, x: n.x + (t ? t.x - s!.x : dx), y: n.y + (t ? t.y - s!.y : dy), page } : { ...t! }
+      const s = a ? sn.get(a)! : undefined, page = t ? t.page : (S.pages?.length ?? 1) > 1 ? n.page : b?.page, m: LNode = own ? { ...n, ...(!n.note && t?.note ? { note: t.note } : {}), ...(t ? { pt: t.pt, c: t.c ?? n.c } : {}), ...(t?.n && !GATE.has(t.type) ? { n: t.n } : t?.n ? { n: Math.max(t.n, n.n ?? 2) } : {}), id: pre + n.id, x: n.x + (t ? t.x - s!.x : dx), y: n.y + (t ? t.y - s!.y : dy), page } : { ...t! }
       if (!m.page) delete m.page
       id.set(n.id, m.id); if (a) at.set(a, m.id); nodes.push(m)
     }

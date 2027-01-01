@@ -103,23 +103,24 @@ export function logicSteps(answer: () => Project, parts: Part[], have?: Project)
     const later = new Set(ties.slice(k + 1).flat()), all = part.ids.split(' ').filter(Boolean), mine = all.filter(i => i[0] !== '>'), tie = all.filter(i => i[0] === '>').map(i => i.slice(1)), before = new Set(seen); mine.forEach(i => { if (seen.has(i)) throw new Error(`단계: ${i} 두 번`); node(i); seen.add(i) }); const now = new Set(seen), todo: Todo[] = []
     const pre = new Set(wait), links = [...wait].map(i => A2.get(i)!).filter(e => tie.includes(e.to)); links.forEach(e => wait.delete(e.id)); for (const e of A.edges) if (later.has(e.to) && before.has(e.to) && now.has(e.from) && !before.has(e.from)) wait.add(e.id); const skip = new Set(wait)
     const ok = (i: string) => (p: Project) => cached(A, now, p, skip).get(i)!.size > 0
-    const wire = (e: LEdge) => { const s = node(e.from), d = node(e.to), so = outPorts(s), di = inPorts(d); return `${callName(A, s)}${so.length > 1 ? `의 ${e.out}` : ''}을(를) ${callName(A, d)}${di.length > 1 ? `의 ${e.port}` : ''}에 연결합니다.${(s.page ?? 0) !== (d.page ?? 0) ? ` 다른 페이지에 있으므로 ${callName(A, d)}을(를) 고른 뒤 오른쪽의 “다른 페이지에서 잇기”를 씁니다.` : ''}` }
+    const wire = (e: LEdge) => { const s = node(e.from), d = node(e.to), so = outPorts(s), di = inPorts(d); return `${callName(A, s)}${so.length > 1 ? `의 ${e.out}` : ''}을(를) ${callName(A, d)}${di.length > 1 ? `의 ${e.port}` : ''}에 연결합니다.` }
+    let told = ''; const tip = (es: LEdge[]) => { const t = hint(es), k = t.slice(0, 4); if (k === told) return ''; if (t) told = k; return t }, hint = (es: LEdge[]) => { const d = es[0] && node(es[0].to); return !d ? '' : es.some(e => (node(e.from).page ?? 0) !== (d.page ?? 0)) ? ` 다른 페이지에 있는 블록은, 선을 받는 블록을 누르고 오른쪽의 “목록에서 골라 잇기”에서 고릅니다.` : es.some(e => Math.abs(node(e.from).x - d.x) > 1100 || Math.abs(node(e.from).y - d.y) > 700) ? ` 멀리 있는 블록은, 선을 받는 블록을 누르고 오른쪽의 “목록에서 골라 잇기”를 쓰면 편합니다.` : '' }
     for (const id of mine) {
       const n = node(id), b = BLOCKS[n.type], es = A.edges.filter(e => e.to === id && now.has(e.from)), set: string[] = []
-      if (n.sig) todo.push({ t: `${GROUP[n.type]}에서 ${callName(A, n)}을(를) 놓습니다.${es.length ? ` ${es.map(wire).join(' ')}` : ''}`, ok: ok(id) })
+      if (n.sig) todo.push({ t: `${GROUP[n.type]}에서 ${callName(A, n)}을(를) 놓습니다.${es.length ? ` ${es.map(wire).join(' ')}${tip(es)}` : ''}`, ok: ok(id) })
       else {
         if (n.type === 'VW' || n.type === 'VR') set.push(`변수 이름을 “${n.name}”(으)로 적습니다.`)
         if (b.vary && countOf(n) !== b.vary[2]) set.push(`${b.vary[3]}을(를) ${countOf(n)}개로 맞춥니다.`)
         if (b.time && n.pt !== (PT_DEF[n.type] ?? 5000)) set.push(`${PT_LABEL[n.type] ?? '설정 시간(초)'}을(를) ${(n.pt ?? 0) / 1000}으로 바꿉니다.`)
         for (const q of b.par) if (n.c?.[q.k] !== undefined && n.c[q.k] !== q.d) set.push(`${q.label}을(를) ${q.opts ? `“${q.opts.find(o => o[0] === n.c![q.k])?.[1]}”(으)로` : `${n.c[q.k]}(으)로`} 바꿉니다.`)
         for (const q of inPorts(n)) if (n.c?.[q.k] !== undefined && q.t === 'N') set.push(`${q.k} 단자의 값에 ${n.c[q.k]}을(를) 적습니다.`)
-        todo.push({ t: `${b.group}에서 ${n.type}을(를) 놓${n.note ? `고 이름을 “${n.note}”(으)로 적습니다.` : '습니다.'} ${[...set, ...es.map(wire)].join(' ')}`, ok: ok(id) })
+        todo.push({ t: `${b.group}에서 ${n.type}을(를) 놓${n.note ? `고 이름을 “${n.note}”(으)로 적습니다.` : '습니다.'} ${[...set, ...es.map(wire)].join(' ')}${tip(es)}`, ok: ok(id) })
       }
     }
-    for (const e of links) todo.push({ t: wire(e), ok: p => { const M = cached(A, before, p, pre); return p.edges.some(x => M.get(e.from)!.has(x.from) && M.get(e.to)!.has(x.to) && (COMM.has(node(e.to).type) || x.port === e.port) && (outPorts(node(e.from)).length < 2 || x.out === e.out)) } })
-    for (const e of A.edges) if (now.has(e.to) && before.has(e.to) && now.has(e.from) && !before.has(e.from) && !skip.has(e.id)) todo.push({ t: wire(e), ok: p => { const M = cached(A, now, p, skip); return M.get(e.to)!.size > 0 && M.get(e.from)!.size > 0 } })
+    for (const e of links) todo.push({ t: wire(e) + tip([e]), ok: p => { const M = cached(A, before, p, pre); return p.edges.some(x => M.get(e.from)!.has(x.from) && M.get(e.to)!.has(x.to) && (COMM.has(node(e.to).type) || x.port === e.port) && (outPorts(node(e.from)).length < 2 || x.out === e.out)) } })
+    for (const e of A.edges) if (now.has(e.to) && before.has(e.to) && now.has(e.from) && !before.has(e.from) && !skip.has(e.id)) todo.push({ t: wire(e) + tip([e]), ok: p => { const M = cached(A, now, p, skip); return M.get(e.to)!.size > 0 && M.get(e.from)!.size > 0 } })
     if (!todo.length) throw new Error(`단계: “${part.title}”에 할 일이 없음`)
-    const ends = A.edges.filter(e => mine.includes(e.from) && before.has(e.to) && !skip.has(e.id) || links.includes(e)).flatMap(e => [e.from, e.to]), area = [...mine, ...tie, ...ends].map(node), pgn = node(mine[0] ?? tie[0]).page, on = area.filter(n => n.page === pgn), x = Math.min(...on.map(n => n.x)), y = Math.min(...on.map(n => n.y))
+    const ends = A.edges.filter(e => (mine.includes(e.from) && before.has(e.to) || mine.includes(e.to) && before.has(e.from)) && !skip.has(e.id) || links.includes(e)).flatMap(e => [e.from, e.to]), pgn = node(mine[0] ?? tie[0]).page, pick = (l: string[]) => l.map(node).filter(n => n.page === pgn), span = (l: LNode[], k: 'x' | 'y') => Math.max(...l.map(n => n[k])) - Math.min(...l.map(n => n[k])), wide = pick([...mine, ...tie, ...ends]), on = span(wide, 'x') > 1100 || span(wide, 'y') > 1000 ? pick(mine.length ? mine : tie) : wide, x = Math.min(...on.map(n => n.x)), y = Math.min(...on.map(n => n.y))
     return { title: part.title, screen: 'logic' as const, why: part.why, help: part.help, page: pgn, put: mine.map(node), near: [x, y, Math.max(...on.map(n => n.x)) - x + 200, Math.max(...on.map(n => n.y)) - y + 110] as Step['near'], todo: [...todo, ...(part.extra ?? [])], done: (p: Project) => { const M = cached(A, now, p, skip); return [...now].every(i => M.get(i)!.size > 0) } }
   })
   if (wait.size) throw new Error(`단계: 잇지 않은 선 ${[...wait].join(', ')}`)
