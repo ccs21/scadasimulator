@@ -59,7 +59,8 @@ function carry(A: Project, src: [Lesson, Project | undefined][], give: Set<strin
       for (const [a, us] of M) for (const u of us) may.set(u, [...(may.get(u) ?? []), a])
       // 같은 모양의 블록이 여럿이면, 결과를 받는 쪽부터 거슬러 올라가며 짝을 정한다
       const took = new Set<string>(), pair = (a: string, u: string) => { if (took.has(a) || role.has(u)) return; took.add(a); role.set(u, a); for (const e of S.edges) if (e.to === a) { const x = own.edges.find(x => x.to === u && M.get(e.from)!.has(x.from) && !role.has(x.from) && (GATE.has(sn.get(a)!.type) || x.port === e.port)); if (x) pair(e.from, x.from) } }
-      for (const end of [true, false]) for (const [a, us] of M) if (isOut(sn.get(a)!.type) === end) for (const u of us) if (!took.has(a)) pair(a, u)
+      const un = new Map(own.nodes.map(n => [n.id, n])), rank = (t: string) => isOut(t) || t === 'VW' ? 0 : t === 'VR' ? 2 : 1, near = (a: string, u: string) => (sn.get(a)!.page ?? 0) === (un.get(u)!.page ?? 0) ? 0 : 1
+      for (const k of [0, 1, 2]) for (const [a, us] of M) if (rank(sn.get(a)!.type) === k) for (const u of [...us].sort((x, y) => near(a, x) - near(a, y))) if (!took.has(a)) pair(a, u)
     }
     const both = S.nodes.find(n => an.has(n.id)), b = both && an.get(both.id)!, dx = b ? b.x - both!.x : 0, dy = b ? b.y - both!.y : 0
     for (const n of p.nodes) {
@@ -68,7 +69,7 @@ function carry(A: Project, src: [Lesson, Project | undefined][], give: Set<strin
       if (n.sig && !sigs.has(n.sig)) continue
       const dup = a && at.has(a) ? at.get(a)! : n.sig && isOut(n.type) ? nodes.find(x => x.sig === n.sig)?.id : undefined
       if (dup) { id.set(n.id, dup); continue }
-      const s = a ? sn.get(a)! : undefined, page = t?.page ?? b?.page, m: LNode = own ? { ...n, ...(t ? { pt: t.pt, c: t.c ?? n.c } : {}), ...(t?.n && !GATE.has(t.type) ? { n: t.n } : t?.n ? { n: Math.max(t.n, n.n ?? 2) } : {}), id: pre + n.id, x: n.x + (t ? t.x - s!.x : dx), y: n.y + (t ? t.y - s!.y : dy), page } : { ...t! }
+      const s = a ? sn.get(a)! : undefined, page = t ? t.page : (S.pages?.length ?? 1) > 1 ? n.page : b?.page, m: LNode = own ? { ...n, ...(t ? { pt: t.pt, c: t.c ?? n.c } : {}), ...(t?.n && !GATE.has(t.type) ? { n: t.n } : t?.n ? { n: Math.max(t.n, n.n ?? 2) } : {}), id: pre + n.id, x: n.x + (t ? t.x - s!.x : dx), y: n.y + (t ? t.y - s!.y : dy), page } : { ...t! }
       if (!m.page) delete m.page
       id.set(n.id, m.id); if (a) at.set(a, m.id); nodes.push(m)
     }
