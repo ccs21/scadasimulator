@@ -1,0 +1,142 @@
+// 과정 2~7의 작은 과정
+import { Case } from '../engine'
+import { base2, rows3 } from './basic'
+import { eq, press, Row, sp } from './kit'
+import { E4, E5, E6, E7, R4, R5, R6, R7 } from './room'
+import { chain } from './small'
+
+const di = (id: string, sig: string, x: number, y: number): Row => [id, 'DI', x, y, [], { sig }], lamp = (id: string, sig: string, x: number, y: number, f: string): Row => [id, 'DO', x, y, [f], { sig }]
+const join = { kind: 'join' as const }, near = (v: number, d: number): [number, number] => [v - d, v + d], go = press(1, 'PB1'), sw = (id: string, t = 1): Case['acts'] => [[t, `${id}.on`, true]]
+const TS = eq('TS1', 'switch', '시험 스위치'), carried = '앞에서 만든 로직이 놓여 있고, 시험용 스위치와 표시등은 떼어 두었습니다.'
+
+const FAN = [eq('PB1', 'button', '기동버튼'), eq('PB2', 'stop', '정지버튼'), eq('MF1', 'motor', '항온항습기 팬'), eq('RL1', 'lamp', '운전 표시등'), TS, eq('FL1', 'lamp', '기동 실패등'), eq('LK1', 'leak', '누수감지기'), eq('PB3', 'button', '경보 해제버튼'), eq('BZ1', 'buzzer', '경보 부저')]
+export const S2 = chain(2, '기초', FAN, base2, [], [
+  { title: '버튼을 떼도 계속 돌게 하기', goal: '눌렀다 놓은 버튼을 기억해 팬을 계속 돌립니다.', intro: '누름버튼은 손을 떼면 신호가 사라집니다. 켜진 상태를 기억하는 블록 하나로 팬을 계속 돌려 봅니다.', eq: 'PB1 PB2 MF1', ids: 's p np m f', over: { m: ['s', 'np'] }, skip: ['.fb', '.ol'],
+    wire: '정지버튼은 b접점으로 연결합니다. b접점은 평소에 이어져 있다가 누르면 끊어집니다. 그래서 선이 끊어져도 “정지를 눌렀다”와 같은 상태가 되어 안전한 쪽으로 멈춥니다.',
+    parts: [{ title: '정지버튼 뒤집기', ids: 'p np', why: 'b접점 입력은 평소에 ON입니다. NOT으로 뒤집으면 “정지를 눌렀을 때 ON”이 되어 뜻이 분명해집니다.' }, { title: '기억하고 팬 켜기', ids: 's m f', why: 'RS는 S에 신호가 한 번 오면 켜진 상태를 기억하고, R1에 신호가 오면 지웁니다. 이름에 1이 붙은 쪽이 이기므로, 둘을 함께 누르면 꺼집니다.', help: 'b:RS' }],
+    check: [{ title: '버튼 눌러 보기', todo: ['“운전”을 누르고 기동버튼을 눌렀다 놓습니다.', '손을 떼도 팬 출력이 켜져 있는지 봅니다.', '정지버튼을 눌러 멈춥니다.'], why: '버튼을 누른 순간이 아니라 손을 뗀 뒤의 상태가 이 로직의 핵심입니다.', seen: 'MF1.y+ PB1.x- MF1.y-' }],
+    cases: [{ name: '기억', make: '기동버튼을 눌렀다 놓음', expect: '팬이 계속 운전', acts: go, checks: [[.5, 'MF1.y', false], [5, 'MF1.y', true]] }, { name: '정지', make: '정지버튼을 누름', expect: '팬 정지', acts: [...go, ...press(5, 'PB2')], checks: [[7, 'MF1.y', false]] }, { name: '정지선 단선', make: '정지버튼의 선을 끊음', expect: '팬 정지', acts: [...go, [5, 'cut:PB2.x', true]], checks: [[6, 'MF1.y', false]] }] },
+  { ...join, title: '과부하로 멈추기 붙이기', goal: '멈출 이유를 하나 더 늘리고 운전 표시등을 답니다.', intro: '앞에서 만든 로직이 놓여 있습니다. 팬이 과부하일 때도 멈추도록 정지 조건을 하나 더 붙입니다.', from: [1], eq: 'PB1 PB2 MF1 RL1', ids: 's p np m f o no r l', skip: ['.fb'],
+    parts: [{ title: '과부하 읽기', ids: 'o no', why: '과부하도 b접점이라 정상일 때 ON입니다. 뒤집어서 “과부하일 때 ON”으로 만듭니다.' }, { title: '정지할 이유 모으기', ids: 'r', why: '둘 중 하나라도 생기면 멈춰야 하므로 OR를 씁니다. 지금 RS의 R1에 이어진 선 대신 OR의 결과를 이으면, 기존 선은 자동으로 바뀝니다.' }, { title: '운전 표시등', ids: 'l', why: '한 블록의 결과를 여러 곳에서 써도 됩니다.' }],
+    check: [{ title: '과부하 시험', todo: ['기동버튼으로 팬을 돌립니다.', '팬의 “과부하 발생”을 눌러 멈추는지 봅니다.', '과부하를 해제해도 저절로 다시 돌지 않는지 봅니다.'], why: '고장이 풀리자마자 팬이 저절로 돌면, 고치던 사람이 다칠 수 있습니다.', seen: 'MF1.y+ MF1.ol- MF1.y- MF1.ol+' }],
+    cases: [{ name: '과부하', make: '운전 중 과부하', expect: '팬 정지', acts: [...go, [5, 'MF1.olf', true]], checks: [[4, 'RL1.y', true], [6, 'MF1.y', false]] }, { name: '해제 뒤', make: '과부하를 해제함', expect: '저절로 돌지 않음', acts: [...go, [5, 'MF1.olf', true], [8, 'MF1.olf', false]], checks: [[10, 'MF1.y', false]] }] },
+])
+export const S3 = chain(3, '기초', FAN, [...rows3, di('ts', 'TS1.x', 3, .3), lamp('fl', 'FL1.y', 6.3, 2.4, 't')], [], [
+  { title: '명령했는데 도는지 비교하기', goal: '켜라고 했는데 돌지 않으면 15초 뒤에 알립니다.', intro: '출력이 켜졌다고 팬이 도는 것은 아닙니다. 현장에서 돌아오는 운전확인 신호와 명령을 비교합니다. 버튼 로직은 빼고 시험 스위치로 확인합니다.', eq: 'TS1 MF1 FL1', ids: 'ts f fb nf w t fl', over: { f: ['ts'], w: ['ts', 'nf'] }, skip: ['.ol'],
+    wire: '운전확인은 전자접촉기의 보조접점처럼 팬이 실제로 도는지 알려 주는 신호입니다.',
+    parts: [{ title: '팬 켜기', ids: 'ts f', why: '시험 스위치가 팬의 기동 명령입니다.' }, { title: '불일치 찾기', ids: 'fb nf w', why: '“켜라고 했다”와 “확인이 없다”가 함께 있을 때가 이상한 상황입니다. 두 조건이 모두 맞아야 하므로 AND를 씁니다.' }, { title: '15초 기다리기', ids: 't fl', why: '팬이 도는 데는 몇 초가 걸립니다. 불일치가 15초 이어질 때만 기동 실패로 봅니다.' }],
+    check: [{ title: '정상과 실패 비교', todo: ['시험 스위치를 켜고 3초쯤 뒤 운전확인이 오는지 봅니다. 기동 실패등은 꺼져 있어야 합니다.', '“운전확인 안 됨”을 누르고 15초를 기다려 기동 실패등이 켜지는지 봅니다.'], why: '신호를 일부러 끊어 보지 않으면 경보가 되는지 알 수 없습니다.', seen: 'MF1.fb+ FL1.y+' }],
+    cases: [{ name: '정상', make: '시험 스위치를 켬', expect: '실패등 OFF', acts: sw('TS1'), checks: [[25, 'FL1.y', false]] }, { name: '기동 실패', make: '운전확인이 안 되는 상태', expect: '15초 뒤 ON', acts: [[0, 'MF1.nofb', true], ...sw('TS1')], checks: [[14, 'FL1.y', false], [18, 'FL1.y', true]] }] },
+  { title: '누수 경보와 해제', goal: '원인이 사라져도 사람이 확인할 때까지 경보를 유지합니다.', intro: '팬과 상관없이 누수 경보만 만듭니다. 경보는 저절로 꺼지면 안 됩니다.', eq: 'LK1 PB3 BZ1', ids: 'lk rs a b', over: { a: ['lk', 'rs'] },
+    wire: '누수감지기는 물이 닿으면 켜지는 신호입니다. 해제버튼은 사람이 확인했다는 뜻으로 씁니다.',
+    parts: [{ title: '경보 기억하기', ids: 'lk rs a b', why: '잠깐 샌 물이 말랐다고 경보가 사라지면 무슨 일이 있었는지 알 수 없습니다. 해제할 때까지 유지하는 것을 래치(Latch)라고 합니다.' }],
+    check: [{ title: '누수 시험', todo: ['“누수 발생”을 눌렀다가 해제합니다. 부저가 계속 울리는지 봅니다.', '경보 해제버튼을 눌러 끕니다.'], why: '생겼을 때, 사라졌을 때, 해제했을 때의 세 순간을 모두 봅니다.', seen: 'LK1.x+ BZ1.y+ LK1.x- BZ1.y-' }],
+    cases: [{ name: '유지', make: '누수 발생 뒤 해제', expect: '부저 유지', acts: [[1, 'LK1.on', true], [3, 'LK1.on', false]], checks: [[6, 'BZ1.y', true]] }, { name: '해제', make: '해제버튼을 누름', expect: '부저 OFF', acts: [[1, 'LK1.on', true], [3, 'LK1.on', false], ...press(5, 'PB3')], checks: [[7, 'BZ1.y', false]] }] },
+  { ...join, title: '기동 실패면 팬 멈추기', goal: '버튼 로직과 운전확인 비교를 이어, 돌지 않는 팬은 멈춥니다.', intro: '버튼으로 팬을 켜는 로직과 운전확인을 비교하는 로직이 놓여 있습니다. 시험 스위치는 떼어 두었습니다. 선 두 개로 둘을 잇습니다.', from: [S2[1], 1], eq: 'PB1 PB2 MF1 FL1', ids: 's p o np no r m f fb nf w t fl',
+    parts: [{ title: '진짜 명령을 비교에 잇기', ids: '>w', why: '시험 스위치가 하던 “켜라고 했다”의 자리에 운전 기억을 잇습니다.' }, { title: '기동 실패를 정지 이유에 넣기', ids: '>r', why: '돌지 않는 팬에 명령을 계속 주면 전동기가 상하고, 갑자기 돌면 위험합니다. 선이 왼쪽으로 되돌아가도 괜찮습니다.' }],
+    check: [{ title: '기동 실패 시험', todo: ['기동버튼으로 팬이 정상으로 도는지 봅니다.', '정지한 뒤 “운전확인 안 됨”을 누르고 다시 기동합니다.', '15초 뒤 팬 출력이 꺼지는지 봅니다.'], why: '따로 만들 때는 등만 켜졌습니다. 이제 그 신호가 팬을 멈춥니다.', seen: 'MF1.y+ FL1.y+ MF1.y-' }],
+    cases: [{ name: '정상 기동', make: '기동버튼을 누름', expect: '계속 운전', acts: go, checks: [[25, 'MF1.y', true]] }, { name: '기동 실패', make: '운전확인이 안 되는 상태에서 기동', expect: '15초 뒤 정지 유지', acts: [[0, 'MF1.nofb', true], ...go], checks: [[14, 'MF1.y', true], [18, 'MF1.y', false], [25, 'MF1.y', false]] }] },
+  { ...join, title: '경보 붙이기', goal: '기동 실패와 누수를 한 부저로 알립니다.', intro: '팬 로직과 누수 경보 로직이 놓여 있습니다. 경보의 원인을 하나로 모읍니다.', from: [3, 2], eq: 'PB1 PB2 MF1 LK1 PB3 BZ1', ids: 's p o np no r m f fb nf w t lk rs c a b',
+    parts: [{ title: '경보 원인 모으기', ids: 'c', why: '누수는 경보에만 잇고 정지 이유에는 넣지 않습니다. 물이 조금 샜다고 서버실 냉방을 멈추면 더 큰 문제가 됩니다.' }],
+    check: [{ title: '두 경보 시험', todo: ['팬을 돌리고 “누수 발생”을 누릅니다. 부저가 울리고 팬은 계속 도는지 봅니다.', '누수를 해제하고 경보 해제버튼을 누릅니다.', '“운전확인 안 됨”을 눌러, 15초 뒤 부저가 울리고 팬이 멈추는지 봅니다.'], why: '같은 부저라도 원인에 따라 팬의 동작이 달라야 합니다.', seen: 'MF1.y+ BZ1.y+ BZ1.y- BZ1.y+ MF1.y-' }],
+    cases: [{ name: '누수', make: '운전 중 누수', expect: '부저 ON, 팬 계속', acts: [...go, [8, 'LK1.on', true]], checks: [[9, 'BZ1.y', true], [9, 'MF1.y', true]] }, { name: '기동 실패', make: '운전확인이 안 되는 상태에서 기동', expect: '부저 ON, 팬 정지', acts: [[0, 'MF1.nofb', true], ...go], checks: [[14, 'BZ1.y', false], [18, 'BZ1.y', true], [18, 'MF1.y', false]] }] },
+])
+const tin = (t: number, v: number): Case['acts'][0] => [t, 'cond.tin', v]
+export const S4 = chain(4, '서버실 냉방', [...E4, eq('AL3', 'lamp', '습도 경보등')], [...R4, ['ho', 'OR', 3.7, 3.6, ['hl:H', 'hl:L'], { note: '습도 벗어남' }], lamp('hz', 'AL3.y', 4.8, 3.8, 'ho')], [], [
+  { title: '온도를 읽어 화면에 표시하기', goal: '전류로 들어온 신호를 ℃로 바꿉니다.', intro: '지금까지는 켜짐과 꺼짐만 다뤘습니다. 이번에는 온도처럼 조금씩 변하는 값을 읽습니다. 블록은 세 개뿐입니다.', eq: 'TT1 D1', ids: 'ai sc d1',
+    wire: '4~20 mA는 가장 낮은 값도 4 mA입니다. 0 mA가 들어오면 “0℃”가 아니라 선이 끊어진 것임을 알 수 있어 현장에서 많이 씁니다.',
+    parts: [{ title: '온도로 바꾸기', ids: 'ai sc d1', why: '모듈은 4~20 mA를 0~16000의 숫자로 바꿔 줍니다. 센서 범위가 0~50℃이므로 0은 0℃, 16000은 50℃입니다. SCALE이 이 비례 계산을 합니다.', help: 'g:analog' }],
+    check: [{ title: '값 비교하기', todo: ['“운전”을 누릅니다.', '서버실 온도를 30℃로 바꾸고 온도 표시도 30℃가 되는지 봅니다.'], why: '현장에서는 기준 온도계와 화면 값을 나란히 놓고 비교합니다.', seen: s => s.field('tin') >= 27 && Math.abs(s.field('D1.v') - s.field('tin')) < .3, help: 'g:result' }],
+    cases: [{ name: '온도 표시', make: '30℃로 바꿈', expect: '표시 30℃', acts: [tin(1, 30)], checks: [[3, 'D1.v', near(30, .2)]] }, { name: '낮은 온도', make: '10℃로 바꿈', expect: '표시 10℃', acts: [tin(1, 10)], checks: [[3, 'D1.v', near(10, .2)]] }] },
+  { ...join, title: '온도 경보 붙이기', goal: '기준을 벗어난 상태가 30초 이어지면 경보등을 켭니다.', intro: '온도를 읽는 로직이 놓여 있습니다. 바뀐 온도를 기준과 비교해 경보를 냅니다.', from: [1], eq: 'TT1 D1 AL1', ids: 'ai sc d1 al or z', over: { or: ['al:H', 'al:L'] },
+    parts: [{ title: '기준 벗어남 찾기', ids: 'al', why: '서버가 빨아들이는 공기는 18~27℃가 권장 범위입니다. 문을 여는 순간처럼 잠깐 벗어난 것은 넘기도록 30초를 기다리고, 기준 근처에서 켜졌다 꺼졌다 하지 않도록 1℃ 이상 돌아와야 끕니다.', help: 'b:ALM' }, { title: '경보등 켜기', ids: 'or z', why: 'H는 너무 높음, L은 너무 낮음입니다. 둘 중 하나면 켭니다.' }],
+    check: [{ title: '경보 확인', todo: ['서버실 온도를 29℃로 올리고 30초 뒤 경보등이 켜지는지 봅니다.', '24℃로 되돌려 꺼지는지 봅니다.'], why: '켜지는 것과 꺼지는 것을 모두 봐야 시험이 끝납니다.', seen: 'AL1.y+ AL1.y-' }],
+    cases: [{ name: '고온', make: '29℃로 올림', expect: '30초 뒤 ON', acts: [tin(1, 29)], checks: [[25, 'AL1.y', false], [35, 'AL1.y', true]] }, { name: '저온', make: '16℃로 내림', expect: '30초 뒤 ON', acts: [tin(1, 16)], checks: [[35, 'AL1.y', true]] }] },
+  { title: '습도 읽기와 경보', goal: '같은 방법으로 습도를 읽고 경보를 냅니다.', intro: '온도에서 한 일을 습도로 한 번 더 합니다. 센서 범위와 기준 값만 다릅니다.', eq: 'HT1 D2 AL3', ids: 'ah sh d2 hl ho hz',
+    wire: '습도센서도 4~20 mA를 보냅니다. 측정 범위는 0~100%입니다.',
+    parts: [{ title: '습도로 바꾸기', ids: 'ah sh d2', why: '센서 범위가 0~100%이므로 출력 최대를 100으로 둡니다. 센서의 범위와 이 숫자가 다르면 화면 값이 틀립니다.', help: 'g:analog' }, { title: '습도 경보', ids: 'hl ho hz', why: '습하면 물방울이 맺히고, 건조하면 정전기가 생깁니다. 습도는 많이 흔들리므로 해제 폭을 5%로 넓게 둡니다.' }],
+    check: [{ title: '습도 확인', todo: ['습도를 70%로 올리고 표시가 따라가는지 봅니다.', '30초 뒤 습도 경보등이 켜지는지 봅니다.'], why: '값이 맞는지 먼저 보고, 그다음에 경보를 봅니다.', seen: 'AL3.y+' }],
+    cases: [{ name: '습도 표시', make: '습도 45%', expect: '표시 45%', acts: [], checks: [[3, 'D2.v', near(45, .5)]] }, { name: '다습', make: '70%로 올림', expect: '30초 뒤 ON', acts: [[1, 'cond.rh', 70]], checks: [[25, 'AL3.y', false], [35, 'AL3.y', true]] }] },
+  { ...join, title: '온도와 습도 경보 합치기', goal: '네 가지 경보를 경보등 하나로 모읍니다.', intro: '두 로직이 놓여 있습니다. 습도 경보등은 떼어 두었고, 온도 쪽 OR의 입력은 네 개로 늘려 두었습니다.', from: [2, 3], eq: 'TT1 HT1 D1 D2 AL1', ids: 'ai sc d1 al or z ah sh d2 hl',
+    parts: [{ title: '습도 경보도 모으기', ids: '>or', why: '새 블록은 필요 없습니다. 비어 있는 두 입력에 습도의 H와 L을 잇습니다.' }],
+    check: [{ title: '습도로도 켜지는지', todo: ['습도를 70%로 올리고 경보등이 켜지는지 봅니다.', '습도를 되돌리고, 온도를 29℃로 올려 다시 켜지는지 봅니다.'], why: '합친 뒤에는 원래 되던 온도 경보도 다시 시험합니다. 고치다가 멀쩡한 것을 망가뜨리는 일이 흔합니다.', seen: 'AL1.y+ AL1.y- AL1.y+' }],
+    cases: [{ name: '다습', make: '습도 70%', expect: '경보등 ON', acts: [[1, 'cond.rh', 70]], checks: [[35, 'AL1.y', true]] }, { name: '고온', make: '온도 29℃', expect: '경보등 ON', acts: [tin(1, 29)], checks: [[35, 'AL1.y', true]] }, { name: '정상', make: '그대로 둠', expect: '경보등 OFF', acts: [], checks: [[60, 'AL1.y', false]] }] },
+  { ...join, title: '센서선 끊김 찾기', goal: '센서가 고장 난 것과 온도가 낮은 것을 구분합니다.', intro: '온습도 로직이 놓여 있습니다. 신호선이 끊어졌을 때를 찾아 따로 알립니다.', from: [4], eq: 'TT1 HT1 D1 D2 AL1 AL2', ids: 'ai sc d1 al or z ah sh d2 hl b1 b2 bo bt bz',
+    parts: [{ title: '끊어진 선 찾기', ids: 'b1 b2', why: '선이 끊어지면 모듈 값이 0보다 작아집니다. 이 모듈은 -192까지 내려가므로 -100보다 작으면 끊어진 것으로 봅니다. ℃로 바꾸기 전의 값을 비교합니다.' }, { title: '모아서 알리기', ids: 'bo bt bz', why: '접촉이 잠깐 흔들린 것은 넘기도록 3초를 기다립니다.' }],
+    check: [{ title: '선 끊어 보기', todo: ['서버실 온도의 “신호선 끊기”를 열고 선을 끊습니다.', '센서 이상등이 켜지는지 봅니다.', '선을 복구합니다.'], why: '선이 끊어졌는데 화면에 그럴듯한 숫자가 남아 있으면 아무도 고장을 모릅니다.', seen: 'AL2.y+ AL2.y-' }],
+    cases: [{ name: '온도선 끊김', make: '온도 신호선을 끊음', expect: '3초 뒤 센서 이상등', acts: [[1, 'cut:TT1.t', true]], checks: [[2, 'AL2.y', false], [6, 'AL2.y', true]] }, { name: '습도선 끊김', make: '습도 신호선을 끊음', expect: '3초 뒤 센서 이상등', acts: [[1, 'cut:HT1.h', true]], checks: [[6, 'AL2.y', true]] }] },
+])
+const on: Case['acts'] = sw('SS1')
+export const S5 = chain(5, '서버실 냉방', [...E5, sp('SP8', '팬 속도 지정', 60, 0, 100, '%'), sp('SP9', '밸브 개도 지정', 0, 0, 100, '%')], [...R5, ['mv', 'HMI', 2.4, 4.6, [], { sig: 'SP9.v' }], ['mf', 'HMI', 2.4, 7.4, [], { sig: 'SP8.v' }]], [], [
+  { title: '항온항습기 켜고 끄기', goal: '스위치와 과부하로 팬의 기동을 정합니다.', intro: '온도 제어에 들어가기 전에, 장비를 켜고 끄는 부분부터 만듭니다.', eq: 'SS1 AC1', ids: 'ss ol run y', skip: ['.ts', '.vc', '.fc', '.fb'],
+    wire: '과부하는 선이 끊어져도 멈추도록 b접점으로 연결합니다.',
+    parts: [{ title: '운전 조건과 기동', ids: 'ss ol run y', why: '과부하 입력은 정상일 때 ON입니다. “스위치가 켜져 있고 과부하가 정상이면”을 AND로 그대로 옮깁니다.' }],
+    check: [{ title: '기동과 과부하', todo: ['운전 스위치를 켜서 기동하는지 봅니다.', '“과부하 발생”을 눌러 멈추는지 봅니다.'], why: '켜는 조건이 단순해도 멈추는 시험은 빠뜨리지 않습니다.', seen: 'AC1.y+ AC1.y-' }],
+    cases: [{ name: '운전', make: '스위치를 켬', expect: '기동', acts: on, checks: [[3, 'AC1.y', true]] }, { name: '과부하', make: '운전 중 과부하', expect: '정지', acts: [...on, [10, 'AC1.olf', true]], checks: [[12, 'AC1.y', false]] }] },
+  { title: '밸브와 팬을 숫자로 움직이기', goal: '화면에 적은 %만큼 밸브와 팬이 움직이게 합니다.', intro: '자동으로 맞추기 전에 손으로 움직여 봅니다. 화면에서 적은 숫자가 밸브와 인버터까지 가는 길을 만듭니다.', eq: 'AC1 SP8 SP9', ids: 'mv o1 v mf o2 f', over: { o1: ['mv'], o2: ['mf'] }, skip: ['.y', '.fb', '.ol', '.ts'],
+    wire: '냉수밸브는 0~10 V, 팬 인버터는 4~20 mA를 받습니다. 채널의 신호 종류를 기기와 똑같이 맞추지 않으면 움직이지 않습니다.',
+    parts: [{ title: '밸브 내보내기', ids: 'mv o1 v', why: '아날로그 출력 모듈은 0~16000의 숫자를 받습니다. 그래서 0~100%를 SCALE로 바꿔서 내보냅니다. 온도를 읽을 때와 반대 방향의 계산입니다.', help: 'g:analog' }, { title: '팬 속도 내보내기', ids: 'mf o2 f', why: '계산은 밸브와 같습니다. 100%가 60 Hz입니다.' }],
+    check: [{ title: '숫자 바꿔 보기', todo: ['“운전”을 누릅니다.', '밸브 개도 지정을 50으로 바꾸고 Enter를 누릅니다.', '냉수밸브 개도가 50%가 되는지 봅니다.'], why: '커미셔닝에서도 자동 제어를 보기 전에 0, 50, 100%를 직접 내보내 밸브가 따라오는지 확인합니다.', seen: s => Math.abs(s.field('AC1.vc') - s.hmi('SP9.v')) < 1 && s.hmi('SP9.v') >= 20 }],
+    cases: [{ name: '밸브 50%', make: '개도 지정 50', expect: '밸브 50%', acts: [[1, 'SP9.v', 50]], checks: [[3, 'AC1.vc', near(50, .2)]] }, { name: '팬 80%', make: '속도 지정 80', expect: '팬 80%', acts: [[1, 'SP8.v', 80]], checks: [[3, 'AC1.fc', near(80, .2)]] }] },
+  { ...join, title: '급기온도로 밸브 자동 조절', goal: '손으로 적던 밸브 개도를 온도에 맞춰 스스로 정하게 합니다.', intro: '켜고 끄는 로직과 숫자로 움직이는 로직이 놓여 있습니다. 밸브 개도를 적던 칸은 떼어 두었습니다. 그 자리에 자동으로 계산한 값을 넣습니다. 팬 속도는 아직 손으로 적은 60%로 둡니다.', from: [1, 2], eq: 'SS1 AC1 SP1 SP8', ids: 'ss ol run y fb ts st s1 p1 o1 v mf o2 f', over: { o2: ['mf'] },
+    parts: [{ title: '급기온도와 설정값', ids: 'ts st s1', why: '급기온도는 장비가 불어 내는 공기의 온도입니다. 설정값은 운전원이 화면에서 바꿉니다.' }, { title: 'PID로 개도 정하기', ids: 'fb p1', why: 'PID는 측정값(PV)과 설정값(SP)의 차이를 보고 출력을 조금씩 움직입니다. 급기가 설정보다 더우면 밸브를 더 엽니다. EN에 운전확인을 이으면 팬이 멈췄을 때 밸브도 닫힙니다.', help: 'g:pid' }],
+    check: [{ title: '온도가 맞춰지는지', todo: ['운전 스위치를 켜고 60배속으로 봅니다.', '추세 그래프에서 급기온도가 22℃ 근처에 머무는지 봅니다.'], why: '처음에는 넘치거나 흔들리다가 점점 안정됩니다.', seen: s => s.t > 300000 && Math.abs(s.field('AC1.ts') - s.hmi('SP1.v')) < 1, help: 'g:trend' }],
+    cases: [{ name: '급기온도', make: '운전하고 15분 기다림', expect: '22℃ ±0.8', acts: on, checks: [[900, 'AC1.ts', near(22, .8), 960]] }, { name: '정지', make: '스위치를 끔', expect: '밸브 닫힘', acts: [...on, [300, 'SS1.on', false]], checks: [[305, 'AC1.vc', [0, .1]]] }] },
+  { ...join, title: '서버실 온도로 팬 속도 조절', goal: '팬 속도도 스스로 정하게 하고, 최소 속도를 지킵니다.', intro: '밸브는 자동입니다. 이제 손으로 적던 팬 속도를 서버실 온도에 맞춰 바꿉니다.', from: [3], eq: 'SS1 AC1 TT1 SP1 SP2', ids: 'ss ol run y fb ts st s1 p1 o1 v tr sr s2 p2 o2 f',
+    parts: [{ title: '서버실 온도와 설정값', ids: 'tr sr s2', why: '밸브는 불어 내는 공기를, 팬은 서버가 빨아들이는 공기를 맡습니다. 맡은 일이 다르면 두 제어가 서로 다투지 않습니다.' }, { title: 'PID로 속도 정하기', ids: 'p2', why: '최소 출력 40%는 바람이 너무 약해 뜨거운 공기가 되돌아오는 것을 막습니다. 팬은 속도를 조금만 줄여도 전력이 크게 줄어듭니다.', help: 'g:pid' }],
+    check: [{ title: '부하에 따라 팬이 변하는지', todo: ['운전 스위치를 켜고 60배속으로 둡니다.', 'IT 부하를 80 kW로 올립니다.', '추세 그래프에서 팬 속도가 70% 위로 올라가는지 봅니다.'], why: '열이 늘면 바람을 더 보내고, 줄면 천천히 돌아 전기를 아낍니다.', seen: s => s.field('AC1.fc') > 70, help: 'g:trend' }],
+    cases: [{ name: '서버실 온도', make: 'IT 부하 60 kW로 30분', expect: '24℃ ±1', acts: [...on, [2, 'cond.it', 60]], checks: [[1800, 'tin', near(24, 1), 1860]] }, { name: '최소 속도', make: 'IT 부하 5 kW', expect: '40% 이상 유지', acts: [...on, [2, 'cond.it', 5]], checks: [[600, 'AC1.fc', [39.9, 45], 900]] }] },
+])
+const ys = (t: number, a: boolean, b: boolean, c: boolean): Case['checks'] => [[t, 'U1.y', a], [t, 'U2.y', b], [t, 'U3.y', c]], U1 = 'rst fb1 al1 na1 m1 y1', U2 = 'fb2 al2 na2 m2 y2', U3 = 'fb3 al3 na3 m3 y3'
+export const S6 = chain(6, '서버실 냉방', [...E6, TS, eq('PB4', 'button', '수동 교대 버튼'), eq('FL1', 'lamp', '1호기 고장등'), sp('SP9', '운전 대수 지정', 2, 1, 3, '대')],
+  [...R6, di('ts', 'TS1.x', 5.5, 3.2), lamp('fl', 'FL1.y', 8, 5.2, 'm1:FAIL'), di('nb', 'PB4.x', 0, 2), ['nn', 'HMI', 3.3, 2.8, [], { sig: 'SP9.v' }]], [], [
+  { title: '항온항습기 한 대 기동과 고장', goal: '한 대를 켜고, 돌지 않거나 이상이 오면 고장으로 봅니다.', intro: '세 대를 다루기 전에 한 대부터 만듭니다. 이 묶음을 나중에 세 번 씁니다.', eq: 'TS1 PB3 U1 FL1', ids: `ts ${U1} fl`, over: { m1: ['ts', 'fb1', 'na1', 'rst'] },
+    wire: '이상 신호는 b접점으로 받습니다. 선이 끊어지거나 장비 전원이 나가도 “이상”으로 알 수 있습니다.',
+    parts: [{ title: '장비 상태 읽기', ids: 'fb1 al1 na1', why: '이상 입력은 정상일 때 ON이므로 뒤집어서 “이상일 때 ON”으로 만듭니다.' }, { title: '기동과 고장 판정', ids: 'ts rst m1 y1 fl', why: 'MTR은 명령, 운전확인, 이상을 한 번에 다룹니다. 15초 안에 운전확인이 없거나 이상이 오면 RUN을 끄고 FAIL을 켭니다. 해제버튼을 누를 때까지 기억합니다.', help: 'b:MTR' }],
+    check: [{ title: '한 대 시험', todo: ['시험 스위치를 켜서 운전하는지 봅니다.', '“장비 이상 발생”을 눌러 멈추고 고장등이 켜지는지 봅니다.', '이상을 해제하고 고장 해제버튼을 누르면 다시 도는지 봅니다.'], why: '한 대의 로직이 맞아야 세 번 써도 맞습니다.', seen: 'U1.y+ FL1.y+ FL1.y- U1.y+' }],
+    cases: [{ name: '정상', make: '스위치를 켬', expect: '운전', acts: sw('TS1'), checks: [[20, 'U1.y', true], [20, 'FL1.y', false]] }, { name: '기동 실패', make: '기동하지 않는 상태', expect: '15초 뒤 고장', acts: [[0, 'U1.nostart', true], ...sw('TS1')], checks: [[14, 'FL1.y', false], [18, 'FL1.y', true], [18, 'U1.y', false]] }] },
+  { title: '세 대 가운데 두 대 고르기', goal: '누가 돌지 정하고, 버튼으로 교대합니다.', intro: '고장 판정은 잠시 빼고 “누가 돌지”만 만듭니다. ROT 블록의 결과를 장비에 바로 이어 봅니다.', eq: 'SS1 PB4 SP9 U1 U2 U3', ids: 'ss nb nn rot y1 y2 y3', over: { rot: ['ss', 'nb', 'nn'], y1: ['rot:Q1'], y2: ['rot:Q2'], y3: ['rot:Q3'] }, skip: ['.fb', '.al'], cond: { 'cond.it': 70 },
+    parts: [{ title: '대수와 교대 정하기', ids: 'ss nb nn rot', why: 'ROT는 N에 적힌 대수만큼 순서대로 장비를 고릅니다. NEXT가 켜지는 순간 시작 장비를 하나 넘깁니다. F 단자는 고장 난 장비를 빼는 자리이고, 지금은 비워 둡니다.', help: 'b:ROT' }, { title: '장비에 잇기', ids: 'y1 y2 y3', why: '두 대가 돌고 한 대는 예비로 기다립니다. 이런 구성을 N+1이라고 합니다.' }],
+    check: [{ title: '교대 보기', todo: ['그룹 운전 스위치를 켜서 1, 2호기가 도는지 봅니다.', '수동 교대 버튼을 누릅니다.', '3호기가 먼저 켜지고 30초 뒤 1호기가 꺼지는지 봅니다.'], why: '먼저 켜고 나중에 꺼야 냉방이 끊기지 않습니다.', seen: 'U1.y+ U3.y+ U1.y-' }],
+    cases: [{ name: '2대 운전', make: '스위치를 켬', expect: '1, 2호기', acts: on, checks: ys(10, true, true, false) }, { name: '교대', make: '교대 버튼을 누름', expect: '3호기 먼저, 30초 뒤 1호기 정지', acts: [...on, ...press(20, 'PB4')], checks: [...ys(35, true, true, true), ...ys(60, false, true, true)] }] },
+  { ...join, title: '1호기에 고장 판정 붙이기', goal: '고장 난 1호기를 빼고 예비기를 넣습니다.', intro: '“누가 돌지”와 “한 대의 고장 판정”이 놓여 있습니다. 1호기 쪽만 먼저 잇습니다.', from: [2, 1], eq: 'SS1 PB4 SP9 PB3 U1 U2 U3', ids: `ss nb nn rot ${U1} y2 y3`, over: { rot: ['ss', 'nb', 'nn', 'm1:FAIL'], y2: ['rot:Q2'], y3: ['rot:Q3'] }, cond: { 'cond.it': 70 },
+    parts: [{ title: '고른 결과를 명령으로', ids: '>m1', why: '시험 스위치가 있던 자리입니다. 이제 ROT가 고를 때만 1호기가 켜집니다.' }, { title: '고장을 되돌려 주기', ids: '>rot', why: '1호기의 FAIL을 F1에 이으면 ROT가 1호기를 빼고 다음 장비를 고릅니다. 결과가 앞으로 되돌아가는 선입니다.' }],
+    check: [{ title: '예비기 투입', todo: ['그룹 운전 스위치를 켭니다.', '1호기의 “장비 이상 발생”을 누릅니다.', '1호기가 멈추고 3호기가 들어오는지 봅니다.'], why: '예비기는 평소에 멈춰 있어서 고장 나 있어도 모릅니다. 그래서 투입 시험을 꼭 합니다.', seen: 'U1.y+ U1.y- U3.y+' }],
+    cases: [{ name: '예비기 투입', make: '1호기 이상', expect: '2, 3호기 운전', acts: [...on, [20, 'U1.olf', true]], checks: ys(25, false, true, true) }, { name: '정상', make: '그대로 둠', expect: '1, 2호기', acts: on, checks: ys(30, true, true, false) }] },
+  { ...join, title: '2호기 붙이기', goal: '같은 묶음을 2호기에 하나 더 만듭니다.', intro: '1호기가 이어져 있습니다. 2호기는 지금 ROT에서 바로 켜집니다. 그 사이에 고장 판정을 끼워 넣습니다.', from: [3], eq: 'SS1 PB4 SP9 PB3 U1 U2 U3', ids: `ss nb nn rot ${U1} ${U2} y3`, over: { rot: ['ss', 'nb', 'nn', 'm1:FAIL', 'm2:FAIL'], y3: ['rot:Q3'] }, cond: { 'cond.it': 70 },
+    parts: [{ title: '2호기 상태 읽기', ids: 'fb2 al2 na2', why: '1호기와 같은 모양입니다. 호기 번호만 다릅니다.' }, { title: '2호기 기동과 고장 판정', ids: 'm2', why: 'RUN은 2호기 출력에, FAIL은 ROT의 F2에 잇습니다. 1호기의 F1에 잘못 이으면 2호기가 고장 났을 때 멀쩡한 1호기가 빠집니다.' }],
+    check: [{ title: '2호기 시험', todo: ['그룹 운전 스위치를 켭니다.', '2호기에 “기동 안 됨”을 누릅니다.', '2호기가 빠지고 3호기가 들어오는지 봅니다.'], why: '호기마다 하나씩 고장을 내 봐야 선이 바뀐 것을 찾을 수 있습니다.', seen: 'U2.y+ U2.y- U3.y+' }],
+    cases: [{ name: '2호기 기동 실패', make: '2호기가 기동하지 않음', expect: '15초 뒤 3호기', acts: [[0, 'U2.nostart', true], ...on], checks: [[12, 'U3.y', false], ...ys(20, true, false, true)] }] },
+  { ...join, title: '3호기 붙이기', goal: '복사해 둔 3호기 묶음을 잇습니다.', intro: '3호기의 묶음은 복사해서 포인트만 바꿔 놓았습니다. 현장에서도 같은 장비는 이렇게 만듭니다. 바깥과 잇는 선만 직접 연결하세요.', from: [4], give: 'fb3 al3 na3 m3', eq: 'SS1 PB4 SP9 PB3 U1 U2 U3', ids: `ss nb nn rot ${U1} ${U2} ${U3}`, over: { rot: ['ss', 'nb', 'nn', 'm1:FAIL', 'm2:FAIL', 'm3:FAIL'] }, cond: { 'cond.it': 70 },
+    parts: [{ title: '3호기 명령과 해제', ids: '>m3', why: '고른 결과(Q3)와 고장 해제버튼을 잇습니다. 복사한 묶음에서는 이 두 선이 빠지기 쉽습니다.' }, { title: '3호기 출력과 고장', ids: '>y3 >rot', why: '출력이 ROT에 바로 이어져 있으면 3호기가 고장 나도 명령이 계속 나갑니다.' }],
+    check: [{ title: '두 대 고장', todo: ['그룹 운전 스위치를 켭니다.', '1호기 이상으로 3호기를 불러냅니다.', '3호기에도 이상을 내서 멈추는지 봅니다.'], why: '예비기까지 고장 나면 남은 한 대로 버팁니다.', seen: 'U3.y+ U3.y-' }],
+    cases: [{ name: '예비기도 고장', make: '1호기에 이어 3호기 이상', expect: '2호기만 운전', acts: [...on, [20, 'U1.olf', true], [40, 'U3.olf', true]], checks: [...ys(30, false, true, true), ...ys(45, false, true, false)] }] },
+  { ...join, title: '더우면 세 대 돌리기', goal: '서버실 온도에 따라 운전 대수를 스스로 바꿉니다.', intro: '지금은 운전 대수를 화면에 적습니다. 그 칸을 떼어 두었으니 온도로 정하게 바꿉니다.', from: [5], eq: 'SS1 PB4 PB3 TT1 U1 U2 U3', ids: `ss nb t tc hi n rot ${U1} ${U2} ${U3}`, over: { rot: ['ss', 'nb', 'n', 'm1:FAIL', 'm2:FAIL', 'm3:FAIL'] }, cond: { 'cond.it': 70 },
+    parts: [{ title: '더운지 판단하기', ids: 't tc hi', why: 'HYST는 켜는 값과 끄는 값이 다릅니다. 28℃에 켜고 26℃에 끄면 27℃ 근처에서 장비가 자주 켜졌다 꺼지지 않습니다.', help: 'b:HYST' }, { title: '두 대 또는 세 대', ids: 'n', why: 'SEL은 G가 꺼져 있으면 2, 켜져 있으면 3을 골라 ROT의 N으로 보냅니다.' }],
+    check: [{ title: '부하 올려 보기', todo: ['그룹 운전 스위치를 켜고 60배속으로 둡니다.', 'IT 부하를 120 kW로 올립니다.', '28℃를 넘으면 3호기가 들어오는지 봅니다.'], why: '예비기를 미리 돌리면 전기를 낭비하고, 너무 늦으면 서버가 뜨거워집니다.', seen: 'U1.y+ U3.y+' }],
+    cases: [{ name: '고온', make: 'IT 부하 120 kW', expect: '3호기 투입', acts: [...on, [30, 'cond.it', 120]], checks: [[25, 'U3.y', false], [300, 'U3.y', true]] }, { name: '해소', make: '부하를 60 kW로 내림', expect: '다시 두 대', acts: [...on, [30, 'cond.it', 120], [300, 'cond.it', 60]], checks: [[900, 'U3.y', false]] }] },
+  { ...join, title: '자동 교대, 냉방 요구, 경보', goal: '시간이 되면 교대하고, 바깥에 상태를 알립니다.', intro: '마지막으로 바깥과 주고받는 세 가지를 붙입니다. 수동 교대 버튼은 떼어 두었습니다.', from: [6], eq: 'SS1 PB3 TT1 U1 U2 U3 CR1 AL1', ids: `ss sch t tc hi n rot ${U1} ${U2} ${U3} any cr bad bz`, cond: { 'cond.it': 70 },
+    parts: [{ title: '월요일 10시 교대', ids: 'sch', why: '버튼이 있던 NEXT 자리에 시간표를 잇습니다. 켜지는 순간만 보므로 한 번만 교대합니다.' }, { title: '냉방 요구', ids: 'any cr', why: '명령이 아니라 운전확인을 모읍니다. 실제로 도는 장비가 있을 때만 찬물이 필요합니다.' }, { title: '경보', ids: 'bad bz', why: '예비기가 들어가 온도가 정상이어도 고장은 알려야 합니다. 이제 예비가 없기 때문입니다.' }],
+    check: [{ title: '교대와 경보', todo: ['“시각 맞추기”를 월요일 09:59로 바꾸고 그룹 운전 스위치를 켭니다.', '10:00에 3호기가 먼저 켜지고 30초 뒤 1호기가 꺼지는지 봅니다.', '2호기에 이상을 내서 경보등이 켜지는지 봅니다.'], why: '이것으로 세 대를 묶어 운전하는 로직이 완성됩니다.', seen: 'CR1.y+ U3.y+ U1.y- AL1.y+' }],
+    cases: [{ name: '자동 교대', make: '09:59에 시작', expect: '10:00에 교대', acts: [[0, 'clock', 599], ...on], checks: [...ys(50, true, true, false), ...ys(75, true, true, true), ...ys(100, false, true, true)] }, { name: '고장 경보', make: '1호기 이상', expect: '경보등 ON', acts: [...on, [20, 'U1.olf', true]], checks: [[15, 'CR1.y', true], [25, 'AL1.y', true]] }] },
+])
+export const S7 = chain(7, '서버실 냉방', [...E7, eq('RL1', 'lamp', '운전 표시등')], [...R7, lamp('rl', 'RL1.y', 2.4, 6.2, 'run')], [], [
+  { title: '장비 값 읽어 오기', goal: '통신 포인트 표를 보고 온도와 운전 상태를 읽습니다.', intro: '요즘 장비는 전선 여러 가닥 대신 통신선 하나로 연결합니다. 장비 업체가 주는 표의 주소, 형식, 배율을 그대로 옮기는 것이 핵심입니다. 두 개만 먼저 읽어 봅니다.', eq: 'AC1 D1 RL1', ids: 'ts d1 run rl',
+    wire: '운전 표시등은 제어반 안에 있어 전선으로 연결합니다. 나머지는 모두 통신입니다.', comm: [['읽을 포인트 입력', 'AC1.ts AC1.run', '통신은 정수만 보냅니다. 21.5℃는 215로 보내고 배율 0.1을 곱해 되돌립니다. 배율을 빠뜨리면 215℃로 보입니다.']],
+    parts: [{ title: '값 표시하기', ids: 'ts d1', why: '통신 값은 배율에서 이미 ℃로 바뀌었으므로 SCALE이 필요 없습니다.' }, { title: '운전 상태 표시하기', ids: 'run rl', why: 'BIT는 켜짐과 꺼짐 하나만 담는 형식입니다.' }],
+    check: [{ title: '장비 화면과 비교', todo: ['“운전”을 누르고 5초 이상 기다립니다.', '현장 조작의 “장비 화면” 온도와 온도 표시가 같은지 봅니다.'], why: '“값이 들어온다”로 끝내지 않고, 장비 화면의 숫자와 같은지 비교해야 합니다.', seen: s => s.t >= 5000 && Math.abs(s.field('D1.v') - s.field('AC1.ts')) < .2 && s.field('D1.v') > 1, help: 'g:comm' }],
+    cases: [{ name: '급기온도', make: '장비 화면과 비교', expect: '24℃', acts: [], checks: [[3, 'D1.v', near(24, .2)]] }] },
+  { title: '장비에 명령 보내기', goal: '운전 명령과 온도 설정을 안전한 범위로 보냅니다.', intro: '이번에는 반대로 PLC가 장비에 씁니다. 쓰기는 장비를 실제로 움직이므로 더 조심해야 합니다.', eq: 'SS1 AC1 SP1', ids: 'ss cmd s lim cs',
+    wire: '운전 스위치만 전선으로 연결합니다.', comm: [['쓸 포인트 입력', 'AC1.cmd AC1.sp', '주소를 하나 틀리면 다른 기능이 움직일 수 있습니다. 읽기와 쓰기 표시도 표와 같은지 확인합니다.']],
+    parts: [{ title: '운전 명령', ids: 'ss cmd', why: 'CO는 통신으로 내보내는 출력입니다. 쓰는 방법은 DO와 같습니다.' }, { title: '온도 설정', ids: 's lim cs', why: '누가 화면에 100을 잘못 적어도 장비에는 18~27℃만 가도록 LIMIT으로 막습니다.' }],
+    check: [{ title: '명령 보내기', todo: ['운전 스위치를 켜서 장비가 명령을 받는지 봅니다.', '온도 설정을 30으로 바꾸고, 장비가 받은 값은 27인지 봅니다.'], why: '보낸 값이 아니라 장비가 받은 값을 확인합니다.', seen: s => s.field('AC1.cmd') > 0 && s.hmi('SP1.v') > 27 && Math.abs(s.field('AC1.sp') - 27) < .1 }],
+    cases: [{ name: '명령', make: '스위치를 켬', expect: '장비가 명령을 받음', acts: on, checks: [[3, 'AC1.cmd', true]] }, { name: '제한', make: '설정 30℃', expect: '27℃까지만', acts: [[1, 'SP1.v', 30]], checks: [[3, 'AC1.sp', near(27, .05)]] }] },
+  { ...join, title: '명령대로 도는지 확인하기', goal: '보낸 명령과 읽은 상태를 비교해 경보를 냅니다.', intro: '읽는 로직과 쓰는 로직이 놓여 있습니다. 운전 표시등은 떼어 두었습니다. 둘을 비교해 장비 경보를 만듭니다.', from: [2, 1], eq: 'SS1 AC1 SP1 D1 AL1', ids: 'ss cmd s lim cs ts d1 run nr mis tm alm or z1',
+    parts: [{ title: '명령과 상태 비교', ids: 'nr mis tm', why: '통신에서는 장비가 명령을 받고도 거부할 수 있습니다. “켜라고 했는데 정지 상태”가 30초 이어지면 이상으로 봅니다.' }, { title: '장비 경보 합치기', ids: 'alm or z1', why: '장비가 스스로 알려 주는 종합 경보와, 우리가 찾은 불일치를 함께 씁니다.' }],
+    check: [{ title: '거부하는 장비', todo: ['“장비 이상 발생”을 누른 뒤 운전 스위치를 켭니다.', '장비 경보등이 켜지는지 봅니다.'], why: '명령만 보내고 확인하지 않으면, 화면에는 운전인데 장비는 서 있는 일이 생깁니다.', seen: 'AL1.y+' }],
+    cases: [{ name: '정상', make: '스위치를 켬', expect: '경보 없음', acts: on, checks: [[40, 'AL1.y', false]] }, { name: '장비 이상', make: '이상 상태에서 운전 명령', expect: '경보등 ON', acts: [[0, 'AC1.olf', true], ...on], checks: [[35, 'AL1.y', true]] }] },
+  { ...join, title: '나머지 값과 통신 끊김 감시', goal: '팬 속도와 전력량을 더하고, 응답이 없으면 알립니다.', intro: '로직이 놓여 있고, 더 읽을 포인트의 주소는 입력되어 있습니다. 결선 화면에서 전력량만 형식이 다른 것을 먼저 확인해 보세요.', from: [3], eq: 'SS1 AC1 SP1 D1 D2 D3 AL1 AL2', ids: 'ss cmd s lim cs ts d1 run nr mis tm alm or z1 fan d2 kwh d3 ok nk tk z2',
+    parts: [{ title: '값 두 개 더 표시', ids: 'fan d2 kwh d3', why: '전력량처럼 큰 수는 두 칸을 쓰는 UINT32로 읽어야 합니다. 한 칸으로 읽으면 전혀 다른 숫자가 됩니다.' }, { title: '응답이 없는지 감시', ids: 'ok nk tk z2', why: '통신이 끊기면 마지막으로 받은 값이 화면에 남아 정상처럼 보입니다. 그래서 응답 여부를 따로 봅니다. 한두 번 놓친 응답은 넘기도록 10초를 기다립니다.' }],
+    check: [{ title: '통신선 분리', todo: ['운전 스위치를 켭니다.', '“통신선 분리”를 누르고 10초 뒤 통신 경보등이 켜지는지 봅니다.', '다시 연결해 꺼지는지 봅니다.'], why: '통신이 끊겼다고 서버실 냉방을 멈추면 안 됩니다. 장비는 계속 돌고 경보만 나야 합니다.', seen: 'AL2.y+ AL2.y-' }],
+    cases: [{ name: '전력량', make: '장비 화면과 비교', expect: '1,234.5 kWh', acts: [], checks: [[2, 'D3.v', near(1234.5, .3)]] }, { name: '통신 끊김', make: '운전 중 통신선 분리', expect: '10초 뒤 경보', acts: [...on, [20, 'AC1.nocom', true]], checks: [[27, 'AL2.y', false], [33, 'AL2.y', true], [33, 'AC1.cmd', true]] }] },
+])

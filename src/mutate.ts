@@ -26,7 +26,7 @@ export function mutants(a: Project): Mut[] {
   return out
 }
 /** 결함 문제의 바탕이 되는 정답 로직과 시험 항목 */
-export const quizBase = (l: Lesson): [Project, Case[]] => l.solo ? [l.solo.answer(), l.solo.cases] : l.id === 'L16' ? [a16(), l.review.cases] : [l.follow!.answer(), l.follow!.cases]
+export const quizBase = (l: Lesson): [Project, Case[]] => l.solo ? [l.solo.answer(), l.solo.cases] : l.id === 'L16' ? [a16(), l.review!.cases] : [l.follow!.answer(), l.follow!.cases]
 /** 바탕이나 바꿀 후보가 달라지면 값이 바뀐다. 다르면 npm run quiz로 표를 다시 만든다. */
 export const stamp = (a: Project, cases: Case[], pool: Mut[]) => { let h = 0; for (const c of JSON.stringify([a.nodes, a.edges, a.wiring, a.contacts, cases, pool.map(m => m.d.title)])) h = Math.imul(h, 31) + c.charCodeAt(0) | 0; return h }
 const pause = () => new Promise(r => setTimeout(r))

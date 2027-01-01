@@ -51,7 +51,7 @@ const l1: Lesson = {
 const PB1 = eq('PB1', 'button', '기동버튼'), PB2 = eq('PB2', 'stop', '정지버튼'), MF1 = eq('MF1', 'motor', '항온항습기 팬'), RL1 = eq('RL1', 'lamp', '운전 표시등')
 const E2 = [PB1, PB2, MF1, RL1], B2: Record<string, Contact> = { 'PB2.x': 'b', 'MF1.ol': 'b' }
 const W2 = [['PB1.x', 'PB2.x', 'MF1.ol'], ['MF1.y', 'RL1.y']]
-const base2: Row[] = [
+export const base2: Row[] = [
   ['s', 'DI', 0, 0, [], { sig: 'PB1.x' }], ['p', 'DI', 0, 1.2, [], { sig: 'PB2.x' }], ['o', 'DI', 0, 2.4, [], { sig: 'MF1.ol' }],
   ['np', 'NOT', 1, 1.2, ['p'], { note: '정지 누름' }], ['no', 'NOT', 1, 2.4, ['o'], { note: '과부하' }], ['r', 'OR', 2, 1.7, ['np', 'no'], { note: '정지 조건' }],
   ['m', 'RS', 3, .5, ['s', 'r'], { note: '운전 기억' }], ['f', 'DO', 4, .2, ['m'], { sig: 'MF1.y' }], ['l', 'DO', 4, 1.3, ['m'], { sig: 'RL1.y' }]]
@@ -97,7 +97,7 @@ const l2: Lesson = {
 const LK1 = eq('LK1', 'leak', '누수감지기'), PB3 = eq('PB3', 'button', '경보 해제버튼'), BZ1 = eq('BZ1', 'buzzer', '경보 부저')
 const E3 = [PB1, PB2, MF1, LK1, PB3, BZ1], W3 = [['PB1.x', 'PB2.x', 'MF1.ol', 'MF1.fb', 'LK1.x', 'PB3.x'], ['MF1.y', 'BZ1.y']]
 const seq3 = ['기동버튼으로 팬을 기동하고, 정지버튼이나 과부하로 정지한다. 정지가 우선한다.', '팬 기동 명령이 켜진 상태에서 운전확인 신호가 15초 동안 없으면 기동 실패(Fail to Start)로 보고 경보를 낸다.', '기동 실패가 되면 팬을 정지하고, 기동버튼을 다시 누를 때까지 기동하지 않는다.', '누수가 감지되면 경보를 낸다. 서버실 냉방을 위해 팬은 계속 운전한다.', '경보는 원인이 사라져도 유지하고, 경보 해제버튼을 눌러야 꺼진다.']
-const rows3: Row[] = [
+export const rows3: Row[] = [
   ['s', 'DI', 0, 0, [], { sig: 'PB1.x' }], ['p', 'DI', 0, 1, [], { sig: 'PB2.x' }], ['o', 'DI', 0, 2, [], { sig: 'MF1.ol' }], ['fb', 'DI', 0, 3, [], { sig: 'MF1.fb' }], ['lk', 'DI', 0, 4, [], { sig: 'LK1.x' }], ['rs', 'DI', 0, 5, [], { sig: 'PB3.x' }],
   ['np', 'NOT', 1, 1, ['p'], { note: '정지 누름' }], ['no', 'NOT', 1, 2, ['o'], { note: '과부하' }], ['nf', 'NOT', 1, 3, ['fb'], { note: '확인 없음' }],
   ['r', 'OR', 2, 1.3, ['np', 'no', 't'], { note: '정지 조건' }], ['m', 'RS', 3, .3, ['s', 'r'], { note: '운전 기억' }], ['f', 'DO', 5.2, .3, ['m'], { sig: 'MF1.y' }],

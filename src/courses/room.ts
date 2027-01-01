@@ -10,8 +10,8 @@ const disp = (id: string, label: string, unit: string, min = 0, max = 100) => eq
 const near = (v: number, d: number): [number, number] => [v - d, v + d]
 
 // ── 과정 4 ───────────────────────────────────────────────────
-const E4 = [TT, HT, disp('D1', '온도 표시', '℃', 0, 50), disp('D2', '습도 표시', '%'), eq('AL1', 'lamp', '온습도 경보등'), eq('AL2', 'lamp', '센서 이상등')]
-const R4: Row[] = [
+export const E4 = [TT, HT, disp('D1', '온도 표시', '℃', 0, 50), disp('D2', '습도 표시', '%'), eq('AL1', 'lamp', '온습도 경보등'), eq('AL2', 'lamp', '센서 이상등')]
+export const R4: Row[] = [
   ['ai', 'AI', 0, 0, [], { sig: 'TT1.t' }], ['sc', 'SCALE', 1.1, 0, ['ai'], { ...SC(50), note: '온도 변환' }], ['d1', 'HMO', 2.4, -.6, ['sc'], { sig: 'D1.v' }],
   ['al', 'ALM', 2.4, .6, ['sc', 27, 18], { note: '온도 경보', c: { HI: 27, LO: 18, DB: 1, DLY: 30 } }],
   ['ah', 'AI', 0, 3, [], { sig: 'HT1.h' }], ['sh', 'SCALE', 1.1, 3, ['ah'], { ...SC(100), note: '습도 변환' }], ['d2', 'HMO', 2.4, 2.4, ['sh'], { sig: 'D2.v' }],
@@ -60,9 +60,9 @@ const l4: Lesson = {
 }
 
 // ── 과정 5 ───────────────────────────────────────────────────
-const E5 = [eq('SS1', 'switch', '운전 스위치'), eq('AC1', 'crah', '항온항습기'), TT, sp('SP1', '급기온도 설정', 22, 15, 27, '℃'), sp('SP2', '서버실 온도 설정', 24, 18, 27, '℃')]
+export const E5 = [eq('SS1', 'switch', '운전 스위치'), eq('AC1', 'crah', '항온항습기'), TT, sp('SP1', '급기온도 설정', 22, 15, 27, '℃'), sp('SP2', '서버실 온도 설정', 24, 18, 27, '℃')]
 const B5: Record<string, Contact> = { 'AC1.ol': 'b' }
-const R5: Row[] = [
+export const R5: Row[] = [
   ['ss', 'DI', 0, 0, [], { sig: 'SS1.x' }], ['ol', 'DI', 0, 1, [], { sig: 'AC1.ol' }], ['run', 'AND', 1.1, .3, ['ss', 'ol'], { note: '운전 조건' }], ['y', 'DO', 4.9, 0, ['run'], { sig: 'AC1.y' }],
   ['fb', 'DI', 0, 2.2, [], { sig: 'AC1.fb' }], ['ts', 'AI', 0, 3.2, [], { sig: 'AC1.ts' }], ['st', 'SCALE', 1.1, 3.2, ['ts'], { ...SC(50), note: '급기온도' }], ['s1', 'HMI', 1.1, 4.4, [], { sig: 'SP1.v' }],
   ['p1', 'PID', 2.4, 2.9, ['fb', 'st', 's1'], { note: '밸브 제어', c: { KP: 4, TI: 60 } }], ['o1', 'SCALE', 3.7, 3, ['p1'], { ...OUT, note: '밸브 출력' }], ['v', 'AO', 4.9, 3, ['o1'], { sig: 'AC1.vc' }],
@@ -109,9 +109,9 @@ const l5: Lesson = {
 
 // ── 과정 6 ───────────────────────────────────────────────────
 const U = [1, 2, 3], unit = (i: number) => eq(`U${i}`, 'unit', `항온항습기 ${i}호기`)
-const E6 = [eq('SS1', 'switch', '그룹 운전 스위치'), eq('PB3', 'button', '고장 해제버튼'), TT, ...U.map(unit), eq('CR1', 'creq', '냉열원 제어반'), eq('AL1', 'lamp', '그룹 경보등')]
+export const E6 = [eq('SS1', 'switch', '그룹 운전 스위치'), eq('PB3', 'button', '고장 해제버튼'), TT, ...U.map(unit), eq('CR1', 'creq', '냉열원 제어반'), eq('AL1', 'lamp', '그룹 경보등')]
 const B6: Record<string, Contact> = Object.fromEntries(U.map(i => [`U${i}.al`, 'b']))
-const R6: Row[] = [
+export const R6: Row[] = [
   ['ss', 'DI', 0, 0, [], { sig: 'SS1.x' }], ['rst', 'DI', 0, 1, [], { sig: 'PB3.x' }], ['sch', 'SCHED', 0, 2, [], { note: '월요일 10시', c: { DAY: 1 } }],
   ['t', 'AI', 0, 3.2, [], { sig: 'TT1.t' }], ['tc', 'SCALE', 1.1, 3.2, ['t'], { ...SC(50), note: '서버실 온도' }], ['hi', 'HYST', 2.2, 3.2, ['tc', 28, 26], { note: '고온', c: { ON: 28, OFF: 26 } }], ['n', 'SEL', 3.3, 2.8, ['hi', 2, 3], { note: '운전 대수', c: { IN0: 2, IN1: 3 } }],
   ['rot', 'ROT', 4.4, .5, ['ss', 'sch', 'n', 'm1:FAIL', 'm2:FAIL', 'm3:FAIL'], { note: '교번 운전' }],
@@ -163,8 +163,8 @@ const l6: Lesson = {
 }
 
 // ── 과정 7 ───────────────────────────────────────────────────
-const E7 = [eq('SS1', 'switch', '운전 스위치'), eq('AC1', 'cdev', '항온항습기'), sp('SP1', '온도 설정', 23, 10, 35, '℃'), disp('D1', '급기온도 표시', '℃', 0, 50), disp('D2', '팬 속도 표시', '%'), disp('D3', '전력량 표시', 'kWh', 0, 2000), eq('AL1', 'lamp', '장비 경보등'), eq('AL2', 'lamp', '통신 경보등')]
-const R7: Row[] = [
+export const E7 = [eq('SS1', 'switch', '운전 스위치'), eq('AC1', 'cdev', '항온항습기'), sp('SP1', '온도 설정', 23, 10, 35, '℃'), disp('D1', '급기온도 표시', '℃', 0, 50), disp('D2', '팬 속도 표시', '%'), disp('D3', '전력량 표시', 'kWh', 0, 2000), eq('AL1', 'lamp', '장비 경보등'), eq('AL2', 'lamp', '통신 경보등')]
+export const R7: Row[] = [
   ['ss', 'DI', 0, 0, [], { sig: 'SS1.x' }], ['cmd', 'CO', 2.4, 0, ['ss'], { sig: 'AC1.cmd' }],
   ['s', 'HMI', 0, 1.2, [], { sig: 'SP1.v' }], ['lim', 'LIMIT', 1.2, 1.1, [18, 's', 27], { note: '설정 범위', c: { MN: 18, MX: 27 } }], ['cs', 'CO', 2.4, 1.2, ['lim'], { sig: 'AC1.sp' }],
   ['ts', 'CI', 0, 2.8, [], { sig: 'AC1.ts' }], ['d1', 'HMO', 2.4, 2.8, ['ts'], { sig: 'D1.v' }], ['fan', 'CI', 0, 3.9, [], { sig: 'AC1.fan' }], ['d2', 'HMO', 2.4, 3.9, ['fan'], { sig: 'D2.v' }], ['kwh', 'CI', 0, 5, [], { sig: 'AC1.kwh' }], ['d3', 'HMO', 2.4, 5, ['kwh'], { sig: 'D3.v' }],

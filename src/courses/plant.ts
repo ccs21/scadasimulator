@@ -1,20 +1,13 @@
 // 과정 8~16. 냉열원: 기동과 정지, 펌프, 냉각탑, 냉동기 대수, 스케줄, 프리쿨링, 정전, 종합
 import { Case } from '../engine'
-import { ChDir, Contact, Eq, Project, signals } from '../model'
-import { build, commAll, did, edit, eq, Lesson, logicSteps, onlyWiring, press, Row, sigtAll, sp, tryStep, unlink } from './kit'
+import { ChDir, Project } from '../model'
+import { auto, did, edit, eq, Lesson, logicSteps, onlyWiring, press, Row, sp, tryStep, unlink } from './kit'
 import { ROOM } from './room'
 
 const part = '냉열원', N = [1, 2, 3]
 const SC = (hi: number) => ({ c: { OMIN: 0, OMAX: hi } }), near = (v: number, d: number): [number, number] => [v - d, v + d]
-const pg = (page: number, rows: Row[]): Row[] => rows.map(([a, b, x, y, f, e]) => [a, b, x, y, f, { ...e, page }])
-/** 채널을 포인트 순서대로 자동 배치한다 */
-function auto(eqs: Eq[], rows: Row[], pages: string[], skip: string[] = [], more: Partial<Project> = {}): Project {
-  const w: Record<ChDir, string[]> = { DI: [], DO: [], AI: [], AO: [] }, b: Record<string, Contact> = {}
-  for (const s of signals({ equipment: eqs } as Project)) { if (skip.some(k => s.id.endsWith(k))) continue; if (s.spec.dir in w) w[s.spec.dir as ChDir].push(s.id); if (s.spec.safe) b[s.id] = 'b' }
-  const size = { DI: w.DI.length > 16 ? 32 : 16, DO: w.DO.length > 16 ? 32 : 16, AI: w.AI.length > 8 ? 16 : 8, AO: w.AO.length > 8 ? 16 : 8 }
-  return build(eqs, [w.DI, w.DO, w.AI, w.AO], b, rows, { size, comm: commAll(eqs), sigt: sigtAll(eqs), pages, ...more })
-}
-const vr = (id: string, name: string, x: number, y: number): Row => [id, 'VR', x, y, [], { name }], vw = (id: string, name: string, x: number, y: number, f: string): Row => [id, 'VW', x, y, [f], { name }]
+export const pg = (page: number, rows: Row[]): Row[] => rows.map(([a, b, x, y, f, e]) => [a, b, x, y, f, { ...e, page }])
+export const vr = (id: string, name: string, x: number, y: number): Row => [id, 'VR', x, y, [], { name }], vw = (id: string, name: string, x: number, y: number, f: string): Row => [id, 'VW', x, y, [f], { name }]
 const di = (id: string, sig: string, x: number, y: number): Row => [id, 'DI', x, y, [], { sig }], ci = (id: string, sig: string, x: number, y: number): Row => [id, 'CI', x, y, [], { sig }]
 const SS = eq('SS1', 'switch', '냉열원 운전 스위치'), RS = eq('PB3', 'button', 'Reset 버튼'), AL = eq('AL1', 'lamp', '냉열원 경보등')
 const seqGiven = '결선과 통신 주소는 미리 되어 있습니다. 결선 화면에서 포인트가 어디에 놓였는지 먼저 훑어보세요.'
@@ -80,13 +73,13 @@ const l8: Lesson = {
 
 // ── 과정 9 ───────────────────────────────────────────────────
 const pumps = N.map(i => eq(`P${i}`, 'chp', `냉수펌프 ${i}호기`))
-const E9 = [SS, RS, eq('DP1', 'dps', '냉수 차압'), ...pumps, sp('SP1', '차압 설정', 100, 50, 200, 'kPa'), sp('SP2', '감소 차압', 110, 50, 250, 'kPa'), AL]
+export const E9 = [SS, RS, eq('DP1', 'dps', '냉수 차압'), ...pumps, sp('SP1', '차압 설정', 100, 50, 200, 'kPa'), sp('SP2', '감소 차압', 110, 50, 250, 'kPa'), AL]
 const speedPage = (page: number, run: string): Row[] => pg(page, [
   vr('sr', run, 0, 0), ['dp', 'AI', 0, 1.2, [], { sig: 'DP1.p' }], ['dps', 'SCALE', 1.2, 1.2, ['dp'], { ...SC(250), note: '차압' }], ['sp1', 'HMI', 1.2, 2.4, [], { sig: 'SP1.v' }], ['pid', 'PID', 2.4, .6, ['sr', 'dps', 'sp1'], { note: '차압 제어', c: { DIR: 0, KP: .1, TI: 5, MN: 30, MX: 60 } }],
   ['br', 'LT', 1.2, 3.8, ['dp', -100], { note: '차압선 끊김', c: { 2: -100 } }], ['nb', 'NOT', 2.4, 3.8, ['br'], { note: '센서 정상' }], ['mv', 'MOVE', 3.7, .9, ['nb', 'pid'], { note: '마지막 정상 속도' }], vw('wsp', '펌프 속도', 4.9, .4, 'mv'), vw('wbr', '차압 이상', 3.7, 3.8, 'br'),
   ...N.map((i): Row => di(`gr${i}`, `P${i}.fb`, 3.7, 4.4 + i)), ['grp', 'PGRP', 5, 3.2, ['mv', 'gr1', 'gr2', 'gr3'], { note: '속도 맞추기' }],
   ...N.flatMap((i): Row[] => [[`os${i}`, 'SCALE', 6.3, 2 + i * 1.1, [`grp:S${i}`], { note: `${i}호기 속도 출력`, c: { IMAX: 60, OMAX: 16000 } }], [`oz${i}`, 'AO', 7.5, 2 + i * 1.1, [`os${i}`], { sig: `P${i}.hz` }]])])
-const R9: Row[] = [
+export const R9: Row[] = [
   ...pg(0, [di('ss', 'SS1.x', 0, 0), vw('wr', '운전', 1.2, 0, 'ss'), di('rb', 'PB3.x', 0, 1.2), vw('wrs', 'Reset', 1.2, 1.2, 'rb')]), ...speedPage(0, '운전').map(([a, b, x, y, f, e]): Row => [a, b, x, y + 2.6, f, e]),
   ...pg(1, [vr('v1', '운전', 0, 0), vr('vs', '펌프 속도', 0, 1.2), ['hi', 'GE', 1.2, .9, ['vs', 54], { note: '속도 90% 이상', c: { 2: 54 } }], ['lo', 'LE', 1.2, 2.2, ['vs', 30.5], { note: '최소 속도', c: { 2: 30.5 } }], ['d2', 'AI', 0, 3.4, [], { sig: 'DP1.p' }], ['ds2', 'SCALE', 1.2, 3.4, ['d2'], { ...SC(250), note: '차압(대수)' }], ['sp2', 'HMI', 1.2, 4.6, [], { sig: 'SP2.v' }], ['ov', 'GE', 2.4, 3.6, ['ds2', 'sp2'], { note: '차압 충분' }], ['sub', 'AND', 3.6, 2.4, ['lo', 'ov'], { note: '감소 조건' }], vr('vb', '차압 이상', 2.4, 5),
     ['stg', 'STAGE', 4.8, .6, ['v1', 'hi', 'sub', 'vb', 'sb:AV'], { note: '펌프 대수', c: { LK: 0 } }], ['sb', 'STBY', 6.1, .4, ['v1', '_', 'stg:N', 'f1:FAIL', 'f2:FAIL', 'f3:FAIL', 'h1', 'h2', 'h3'], { note: '예비기 절체' }],
@@ -135,14 +128,14 @@ const l9: Lesson = {
 
 // ── 과정 10 ──────────────────────────────────────────────────
 const towers = N.map(i => eq(`T${i}`, 'tower', `냉각탑 ${i}호기`))
-const E10 = [SS, RS, eq('TC1', 'tcw', '냉각수 출구온도'), ...towers, sp('SP1', '냉각수 온도 설정', 25, 18, 32, '℃'), AL]
+export const E10 = [SS, RS, eq('TC1', 'tcw', '냉각수 출구온도'), ...towers, sp('SP1', '냉각수 온도 설정', 25, 18, 32, '℃'), AL]
 const towerPages = (p1: number, p2: number, run: string, sp1 = 'SP1.v', t = 'T'): Row[] => [
   ...pg(p1, [vr('tr', run, 0, 0), ['cw', 'AI', 0, 1.2, [], { sig: 'TC1.t' }], ['cws', 'SCALE', 1.2, 1.2, ['cw'], { ...SC(50), note: '냉각수 온도' }], ['tsp', 'HMI', 1.2, 2.6, [], { sig: sp1 }], ['tpid', 'PID', 2.5, .6, ['tr', 'cws', 'tsp'], { note: '팬 속도 제어', c: { KP: 10, TI: 120, MN: 30 } }], ...N.map((i): Row => [`ts${i}`, 'CO', 3.9, (i - 1) * 1, ['tpid'], { sig: `${t}${i}.spd` }]),
     ['thi', 'GE', 3.9, 3.2, ['tpid', 90], { note: '팬 90% 이상', c: { 2: 90 } }], ['thot', 'GT', 3.9, 4.4, ['cws', 'tsp'], { note: '냉각수 더움' }], ['tadd', 'AND', 5.1, 3.6, ['thi', 'thot'], { note: '냉각탑 증가' }], ['tlo', 'LE', 3.9, 5.8, ['tpid', 30.5], { note: '팬 최소 속도', c: { 2: 30.5 } }], ['tcold', 'LT', 3.9, 7, ['cws', 'tsp'], { note: '냉각수 차가움' }], ['tsub', 'AND', 5.1, 6.2, ['tlo', 'tcold'], { note: '냉각탑 감소' }], vr('tch', '냉각탑 통신 이상', 5.1, 7.6),
     ['tstg', 'STAGE', 6.4, 3.6, ['tr', 'tadd', 'tsub', 'tch', 'tsb:AV'], { note: '냉각탑 대수', c: { LK: 0 } }], ['tsb', 'STBY', 7.7, 3.2, ['tr', '_', 'tstg:N', 'tf1:FAIL', 'tf2:FAIL', 'tf3:FAIL', 'th1', 'th2', 'th3'], { note: '냉각탑 절체' }]]),
   ...pg(p2, [vr('trs', 'Reset', 0, 8.4), ...N.flatMap((i): Row[] => { const y = (i - 1) * 2.7; return [ci(`tu${i}`, `${t}${i}.run`, 0, y), [`tf${i}`, 'PROOF', 1.4, y, [`tsb:Q${i}`, `tu${i}`, `tn${i}`, 'trs'], { note: `냉각탑 ${i} 확인`, c: { STOP: 30 } }], [`tc${i}`, 'CO', 2.8, y - .2, [`tsb:Q${i}`], { sig: `${t}${i}.cmd` }], [`th${i}`, 'HOURS', 2.8, y + .9, [`tu${i}`], { note: `냉각탑 ${i} 운전 시간` }], ci(`tk${i}`, `${t}${i}.ok`, 4.2, y), [`tn${i}`, 'NOT', 5.4, y, [`tk${i}`], { note: `냉각탑 ${i} 응답 없음` }]] }),
     ['tno', 'OR', 6.6, 2.4, ['tn1', 'tn2', 'tn3'], { note: '냉각탑 응답 없음' }], vw('wtno', '냉각탑 통신 이상', 7.8, 1.6, 'tno'), ['tnt', 'TON', 7.8, 2.9, ['tno'], { pt: 10000, note: '10초 확인' }], ['tal', 'OR', 9, 3.4, ['tnt', 'tf1:FAIL', 'tf2:FAIL', 'tf3:FAIL', 'tf1:SFAIL', 'tf2:SFAIL', 'tf3:SFAIL'], { note: '냉각탑 경보' }]])]
-const R10: Row[] = [...pg(0, [di('ss', 'SS1.x', 0, 9), vw('wr', '운전', 1.2, 9, 'ss'), di('rb', 'PB3.x', 0, 10.2), vw('wrs', 'Reset', 1.2, 10.2, 'rb')]), ...towerPages(0, 1, '운전'), ...pg(1, [['az', 'DO', 10.2, 3.8, ['tal'], { sig: 'AL1.y' }]])]
+export const R10: Row[] = [...pg(0, [di('ss', 'SS1.x', 0, 9), vw('wr', '운전', 1.2, 9, 'ss'), di('rb', 'PB3.x', 0, 10.2), vw('wrs', 'Reset', 1.2, 10.2, 'rb')]), ...towerPages(0, 1, '운전'), ...pg(1, [['az', 'DO', 10.2, 3.8, ['tal'], { sig: 'AL1.y' }]])]
 const a10 = () => auto(E10, R10, ['온도와 대수', '냉각탑 3대'], [], { cond: { 'cond.load': 40 } })
 const s10 = ['운전 스위치를 켜면 냉각탑 1대를 기동하고, 냉각수 출구온도가 25℃가 되도록 팬 속도를 30~100%로 조절한다.', '냉각수가 25℃보다 높고 팬이 90% 이상인 상태가 5분 유지되면 1대를 추가한다.', '냉각수가 25℃보다 낮고 팬이 최소 속도인 상태가 5분 유지되면 1대를 정지한다. 1대는 항상 남긴다.', '기동 후 15초 안에 운전 상태가 오지 않으면 경보를 내고 예비 냉각탑으로 바꾼다.', '통신이 10초 동안 끊기면 경보를 낸다. 끊긴 동안에는 대수를 바꾸지 않고 현재 운전을 유지한다.']
 const c10: Case[] = [
@@ -179,7 +172,7 @@ const l10: Lesson = {
 
 // ── 과정 11 ──────────────────────────────────────────────────
 const chs = N.map(i => eq(`C${i}`, 'chiller', `냉동기 ${i}호기`)), cwps = N.map(i => eq(`W${i}`, 'cwp', `냉각수펌프 ${i}호기`))
-const E11 = [SS, RS, eq('TS1', 'tchw', '냉수 공급온도'), ...N.flatMap(i => [chs[i - 1], pumps[i - 1], cwps[i - 1]]), AL]
+export const E11 = [SS, RS, eq('TS1', 'tchw', '냉수 공급온도'), ...N.flatMap(i => [chs[i - 1], pumps[i - 1], cwps[i - 1]]), AL]
 const stagePage = (page: number, run: string): Row[] => pg(page, [
   vr('cr', run, 0, 0), ['tw', 'AI', 0, 1.2, [], { sig: 'TS1.t' }], ['tws', 'SCALE', 1.2, 1.2, ['tw'], { ...SC(50), note: '냉수 온도' }], ['cup', 'GE', 2.4, .8, ['tws', 21], { note: '21℃ 이상', c: { 2: 21 } }], ['cdn', 'LE', 2.4, 2, ['tws', 19], { note: '19℃ 이하', c: { 2: 19 } }], vr('chd', '냉동기 통신 이상', 2.4, 3.2),
   ['stg', 'STAGE', 3.7, .4, ['cr', 'cup', 'cdn', 'chd', 'sb:AV'], { note: '냉동기 대수' }], ['sb', 'STBY', 5, .2, ['cr', '_', 'stg:N', 'sf1', 'sf2', 'sf3', 'h1', 'h2', 'h3'], { note: '세트 절체' }], ...N.flatMap((i): Row[] => [[`h${i}`, 'HOURS', 3.7, 3 + i, [`cu${i}`], { note: `냉동기 ${i} 운전 시간` }], vw(`ws${i}`, `세트 ${i}`, 6.4, i - 1, `sb:Q${i}`)]),
@@ -192,7 +185,7 @@ const setPage = (page: number, i: number, permit?: string): Row[] => pg(page, [
   ci(`cu${i}`, `C${i}.run`, 3.9, 3.6), vr(`rr${i}`, 'Reset', 3.9, 4.6), ci(`ck${i}`, `C${i}.ok`, 1.2, 6), [`cn${i}`, 'NOT', 2.6, 6, [`ck${i}`], { note: `냉동기 ${i} 응답 없음` }],
   [`pp${i}`, 'PROOF', 5.2, 4.6, [`po${i}`, `pk${i}`, '_', `rr${i}`], { note: `펌프 ${i} 확인` }], [`cp${i}`, 'PROOF', 5.2, 2.4, [`cc${i}`, `cu${i}`, `cn${i}`, `rr${i}`], { note: `냉동기 ${i} 확인`, c: { START: 300, STOP: 60 } }], [`sf${i}`, 'OR', 6.6, 3.2, [`cp${i}:FAIL`, `pp${i}:FAIL`], { note: `세트 ${i} 고장` }]])
 const chAlarm = (page: number): Row[] => pg(page, [['cno', 'OR', 0, 0, ['cn1', 'cn2', 'cn3'], { note: '냉동기 응답 없음' }], vw('wcn', '냉동기 통신 이상', 1.3, -.4, 'cno'), ['cnt', 'TON', 1.3, .8, ['cno'], { pt: 10000, note: '10초 확인(냉동기)' }], ['cal', 'OR', 2.6, .6, ['cnt', 'sf1', 'sf2', 'sf3', 'ta:H', 'ta:L'], { note: '냉동기 경보' }], ['csf', 'OR', 2.6, 3, ['cp1:SFAIL', 'cp2:SFAIL', 'cp3:SFAIL', 'pp1:SFAIL', 'pp2:SFAIL', 'pp3:SFAIL'], { note: '정지 실패' }]])
-const R11: Row[] = [...pg(0, [di('ss', 'SS1.x', 0, 7.6), vw('wr', '운전', 1.2, 7.6, 'ss'), di('rb', 'PB3.x', 0, 8.8), vw('wrs', 'Reset', 1.2, 8.8, 'rb')]), ...stagePage(0, '운전'), ...N.flatMap(i => setPage(i, i)), ...chAlarm(4), ...pg(4, [['al', 'OR', 4, 1.4, ['cal', 'csf'], { note: '경보' }], ['az', 'DO', 5.2, 1.4, ['al'], { sig: 'AL1.y' }]])]
+export const R11: Row[] = [...pg(0, [di('ss', 'SS1.x', 0, 7.6), vw('wr', '운전', 1.2, 7.6, 'ss'), di('rb', 'PB3.x', 0, 8.8), vw('wrs', 'Reset', 1.2, 8.8, 'rb')]), ...stagePage(0, '운전'), ...N.flatMap(i => setPage(i, i)), ...chAlarm(4), ...pg(4, [['al', 'OR', 4, 1.4, ['cal', 'csf'], { note: '경보' }], ['az', 'DO', 5.2, 1.4, ['al'], { sig: 'AL1.y' }]])]
 const a11 = () => auto(E11, R11, ['대수제어', '세트 1', '세트 2', '세트 3', '경보'], ['.hz'], { cond: { 'cond.load': 35 } })
 const s11 = ['냉동기, 냉수펌프, 냉각수펌프 한 대씩을 한 세트로 본다. 운전 스위치를 켜면 1세트를 기동한다.', '냉수 온도 21℃ 이상이 5분 유지되면 1세트를 추가하고, 추가 후 15분 동안은 정지를 막는다.', '냉수 온도 19℃ 이하가 5분 유지되고 정지 억제가 끝났으면 1세트를 정지한다. 1세트는 항상 남긴다.', '세트 안에서는 두 펌프를 먼저 기동하고, 운전확인 1분 뒤 냉동기를 기동한다. 정지할 때 펌프는 2분 더 돈다.', '펌프 15초, 냉동기 5분 안에 운전확인이 없거나 운전 중 끊기면 그 세트를 빼고 예비 세트를 기동한다. Reset 후 예비로 돌아온다.', '냉수 온도가 25℃를 넘거나 15℃보다 낮으면 경보를 낸다. 통신이 끊기면 대수를 바꾸지 않고 10초 뒤 경보를 낸다.']
 const c11: Case[] = [
@@ -229,8 +222,8 @@ const l11: Lesson = {
 }
 
 // ── 과정 12 ──────────────────────────────────────────────────
-const E12 = [SS, RS, eq('PB4', 'button', '수동 교대 버튼'), ...N.map(i => eq(`M${i}`, 'switch', `${i}호기 정비 스위치`)), ...chs, sp('SP1', '운전 대수', 2, 1, 3, '대'), AL]
-const R12: Row[] = [
+export const E12 = [SS, RS, eq('PB4', 'button', '수동 교대 버튼'), ...N.map(i => eq(`M${i}`, 'switch', `${i}호기 정비 스위치`)), ...chs, sp('SP1', '운전 대수', 2, 1, 3, '대'), AL]
+export const R12: Row[] = [
   ...pg(0, [di('ss', 'SS1.x', 0, 0), ['sch', 'SCHED', 0, 1.2, [], { note: '월요일 10시', c: { DAY: 1 } }], di('pb', 'PB4.x', 0, 2.4), ['nx', 'OR', 1.3, 1.5, ['sch', 'pb'], { note: '교대 신호' }], ['num', 'HMI', 1.3, 3, [], { sig: 'SP1.v' }], ['sb', 'STBY', 2.7, .3, ['ss', 'nx', 'num', 'x1', 'x2', 'x3', 'h1', 'h2', 'h3'], { note: '운전 순위', pt: 60000 }],
     ['ne', 'LT', 4.2, 4.4, ['sb:AV', 'num'], { note: '장비 부족' }]]),
   ...pg(1, [di('rb', 'PB3.x', 0, 9.2), ...N.flatMap((i): Row[] => { const y = (i - 1) * 3; return [ci(`u${i}`, `C${i}.run`, 0, y), [`c${i}`, 'CO', 1.4, y - .3, [`sb:Q${i}`], { sig: `C${i}.cmd` }], [`f${i}`, 'PROOF', 1.4, y + .7, [`sb:Q${i}`, `u${i}`, '_', 'rb'], { note: `${i}호기 확인`, c: { START: 45, STOP: 60 } }], di(`m${i}`, `M${i}.x`, 1.4, y + 2.1), [`x${i}`, 'OR', 2.8, y + .9, [`f${i}:FAIL`, `m${i}`], { note: `${i}호기 제외` }], [`h${i}`, 'HOURS', 2.8, y - .3, [`u${i}`], { note: `${i}호기 운전 시간` }]] }),
@@ -271,11 +264,11 @@ const l12: Lesson = {
 }
 
 // ── 과정 13 ──────────────────────────────────────────────────
-const E13 = [SS, eq('PB1', 'button', '모드 전환 승인 버튼'), RS, eq('TC1', 'tcw', '냉각수 출구온도'), eq('V1', 'hxv', '열교환기 밸브'), eq('V2', 'chbv', '냉동기 우회밸브'), eq('P1', 'chp', '냉수펌프'), eq('W1', 'cwp', '냉각수펌프'), eq('T1', 'tower', '냉각탑'), eq('C1', 'chiller', '냉동기'), eq('AL2', 'lamp', '모드 전환 요청등'), AL, eq('D1', 'disp', '냉방 모드', { min: 0, max: 3 })]
+export const E13 = [SS, eq('PB1', 'button', '모드 전환 승인 버튼'), RS, eq('TC1', 'tcw', '냉각수 출구온도'), eq('V1', 'hxv', '열교환기 밸브'), eq('V2', 'chbv', '냉동기 우회밸브'), eq('P1', 'chp', '냉수펌프'), eq('W1', 'cwp', '냉각수펌프'), eq('T1', 'tower', '냉각탑'), eq('C1', 'chiller', '냉동기'), eq('AL2', 'lamp', '모드 전환 요청등'), AL, eq('D1', 'disp', '냉방 모드', { min: 0, max: 3 })]
 const modePage = (page: number, done: string, ack: string, rst: string): Row[] => pg(page, [
   ['mt', 'AI', 0, 0, [], { sig: 'TC1.t' }], ['ms', 'SCALE', 1.2, 0, ['mt'], { ...SC(50), note: '냉각수 온도(모드)' }], ['md', 'MODE', 2.6, .2, ['ms', ack, done, rst], { note: '냉방 모드' }],
   ['hxo', 'OR', 4, .2, ['md:FREE', 'md:PART'], { note: '열교환기 사용' }], ['hy', 'DO', 5.2, .2, ['hxo'], { sig: 'V1.y' }], ['by', 'DO', 5.2, 1.4, ['md:FREE'], { sig: 'V2.y' }], ['mch', 'NOT', 4, 2.6, ['md:FREE'], { note: '냉동기 허가' }], ['rq', 'DO', 5.2, 3.8, ['md:REQ'], { sig: 'AL2.y' }], ['mv1', 'HMO', 4, 4.4, ['md:M'], { sig: 'D1.v' }]])
-const R13: Row[] = [
+export const R13: Row[] = [
   di('ack', 'PB1.x', 0, 1.2), di('rst', 'PB3.x', 0, 2.4), ...modePage(0, 'dn', 'ack', 'rst'),
   ...pg(1, [di('hop', 'V1.lso', 0, 0), di('hcl', 'V1.lsc', 0, 1), di('bop', 'V2.lso', 0, 2), di('bcl', 'V2.lsc', 0, 3), ci('cu', 'C1.run', 0, 4), ['ncu', 'NOT', 1.2, 4, ['cu'], { note: '냉동기 정지' }],
     ['d1', 'AND', 2.6, 0, ['md:FREE', 'hop', 'bop', 'ncu'], { note: '프리쿨링 확인' }], ['d2', 'AND', 2.6, 2, ['md:PART', 'hop', 'bcl', 'cu'], { note: '부분 냉방 확인' }], ['d3', 'AND', 2.6, 4, ['md:FULL', 'hcl', 'bcl', 'cu'], { note: '전체 냉방 확인' }], ['dn', 'OR', 4, 2, ['d1', 'd2', 'd3'], { note: '전환 완료' }]]),
@@ -317,13 +310,13 @@ const l13: Lesson = {
 }
 
 // ── 과정 14 ──────────────────────────────────────────────────
-const E14 = [SS, RS, eq('PW1', 'power', '전원'), eq('P1', 'chp', '냉수펌프'), eq('C1', 'chiller', '냉동기 1호기'), eq('C2', 'chiller', '냉동기 2호기'), eq('TK1', 'tank', '버퍼탱크 1 온도'), eq('TK2', 'tank', '버퍼탱크 2 온도'), eq('BV1', 'byv', '바이패스밸브 1'), eq('BV2', 'byv', '바이패스밸브 2'), eq('AL2', 'lamp', '완전정전 표시등'), AL]
+export const E14 = [SS, RS, eq('PW1', 'power', '전원'), eq('P1', 'chp', '냉수펌프'), eq('C1', 'chiller', '냉동기 1호기'), eq('C2', 'chiller', '냉동기 2호기'), eq('TK1', 'tank', '버퍼탱크 1 온도'), eq('TK2', 'tank', '버퍼탱크 2 온도'), eq('BV1', 'byv', '바이패스밸브 1'), eq('BV2', 'byv', '바이패스밸브 2'), eq('AL2', 'lamp', '완전정전 표시등'), AL]
 const outagePage = (page: number, run: string, off: string[]): Row[] => pg(page, [
   di('mn', 'PW1.main', 0, 0), di('gn', 'PW1.gen', 0, 1), di('ct', 'PW1.ctl', 0, 2), ['nm', 'NOT', 2.4, 0, ['pw'], { note: '전원 없음' }], ['nc', 'NOT', 1.2, 2, ['ct'], { note: '제어전원 이상' }], ['t10', 'TON', 3.5, 0, ['nm'], { pt: 10000, note: '10초 이상 정전' }], ['big', 'OR', 4.7, .6, ['t10', 'nc'], { note: '완전정전 판정' }], ['pw', 'OR', 1.2, .4, ['mn', 'gn'], { note: '전원 있음' }],
   ['fo', 'RS', 6.2, .4, ['big', 'rt'], { note: '완전정전 기억' }], vw('wfo', '완전정전', 7.4, .4, 'fo'), ['foy', 'DO', 7.4, 1.6, ['fo'], { sig: 'AL2.y' }],
   ['back', 'AND', 3.6, 3, ['fo', 'pw', 'ct', ...off], { note: '복전, 냉동기 정지' }], ['rt', 'TON', 4.9, 3, ['back'], { pt: 110000, note: '복전 110초 지연' }], vr('or', run, 6.2, 4), ['nfo', 'NOT', 7.4, 3, ['fo'], { note: '정전 아님' }], ['go', 'AND', 8.6, 3.2, ['or', 'nfo'], { note: '냉동기 운전 허가' }], vw('wgo', '냉동기 운전', 9.8, 3.2, 'go'),
   ['inh', 'OR', 7.4, 4.4, ['fo', 'nm'], { note: '감시 멈춤' }], vw('winh', '감시 멈춤', 8.6, 4.4, 'inh')])
-const R14: Row[] = [
+export const R14: Row[] = [
   ...outagePage(0, '운전', ['n1', 'n2']), di('ss', 'SS1.x', 0, 5.6), vw('wr', '운전', 1.2, 5.6, 'ss'), di('rb', 'PB3.x', 0, 6.8), vw('wrs', 'Reset', 1.2, 6.8, 'rb'),
   ...pg(1, [vr('g', '냉동기 운전', 0, 0), vr('rs', 'Reset', 0, 1.2), vr('fv', '감시 멈춤', 0, 2.4), ['c1', 'CO', 2.6, -.4, ['g'], { sig: 'C1.cmd' }], ci('u1', 'C1.run', 0, 3.6), ['n1', 'NOT', 1.3, 4.6, ['u1'], { note: '1호기 정지' }], ['p1', 'PROOF', 2.6, .8, ['g', 'u1', 'fv', 'rs'], { note: '1호기 확인', c: { START: 60, STOP: 60 } }],
     ['d30', 'TON', 4, .8, ['p1:OK'], { pt: 30000, note: '30초 간격' }], ['nx', 'OR', 5.2, 1.2, ['d30', 'p1:FAIL'], { note: '다음 냉동기 차례' }], ['ng', 'NOT', 4, 2.4, ['g'], { note: '운전 끝남' }], ['lt', 'RS', 6.4, 1.6, ['nx', 'ng'], { note: '차례 기억' }], ['q2', 'AND', 7.6, .4, ['g', 'lt'], { note: '2호기 조건' }], ['c2', 'CO', 8.8, .4, ['q2'], { sig: 'C2.cmd' }], ci('u2', 'C2.run', 6.4, 3.4), ['n2', 'NOT', 7.6, 4.2, ['u2'], { note: '2호기 정지' }], ['p2', 'PROOF', 8.8, 2, ['q2', 'u2', 'fv', 'rs'], { note: '2호기 확인', c: { START: 60, STOP: 60 } }]]),
@@ -371,9 +364,9 @@ const l14: Lesson = {
 }
 
 // ── 과정 15 ──────────────────────────────────────────────────
-const E15 = [eq('PS1', 'button', '냉열원 기동버튼'), eq('PS2', 'stop', '냉열원 정지버튼'), eq('PA1', 'button', '모드 전환 승인 버튼'), eq('PR1', 'button', '냉열원 Reset 버튼'), eq('PW1', 'power', '전원'), eq('LV1', 'loadv', '부하측 냉수밸브 개도'), eq('TS1', 'tchw', '냉수 공급온도'), eq('TC1', 'tcw', '냉각수 출구온도'), eq('DP1', 'dps', '냉수 차압'),
+export const E15 = [eq('PS1', 'button', '냉열원 기동버튼'), eq('PS2', 'stop', '냉열원 정지버튼'), eq('PA1', 'button', '모드 전환 승인 버튼'), eq('PR1', 'button', '냉열원 Reset 버튼'), eq('PW1', 'power', '전원'), eq('LV1', 'loadv', '부하측 냉수밸브 개도'), eq('TS1', 'tchw', '냉수 공급온도'), eq('TC1', 'tcw', '냉각수 출구온도'), eq('DP1', 'dps', '냉수 차압'),
   eq('V1', 'hxv', '열교환기 밸브'), eq('V2', 'chbv', '냉동기 우회밸브'), ...N.flatMap(i => [chs[i - 1], pumps[i - 1], cwps[i - 1]]), ...towers, eq('TK1', 'tank', '버퍼탱크 1 온도'), eq('TK2', 'tank', '버퍼탱크 2 온도'), sp('SP1', '차압 설정', 100, 50, 200, 'kPa'), sp('SP3', '냉각수 온도 설정', 25, 18, 32, '℃'), eq('D1', 'disp', '냉방 모드', { min: 0, max: 3 }), eq('AL2', 'lamp', '모드 전환 요청등'), eq('AL3', 'lamp', '완전정전 표시등'), eq('AL9', 'lamp', '냉열원 종합 경보등')]
-const R15: Row[] = [
+export const R15: Row[] = [
   ...pg(0, [di('pb1', 'PS1.x', 0, 0), ['lv', 'AI', 0, 1.2, [], { sig: 'LV1.v' }], ['lvs', 'SCALE', 1.1, 1.2, ['lv'], { ...SC(100), note: '밸브 개도' }], ['hot', 'GE', 2.2, 1, ['lvs', 70], { note: '70% 이상', c: { 2: 70 } }], ['tho', 'TON', 3.3, 1, ['hot'], { pt: 300000, note: '5분 유지' }], ['ed', 'R_TRIG', 4.4, 1, ['tho'], { note: '자동 기동' }], ['on', 'OR', 5.5, .2, ['pb1', 'ed'], { note: '기동 조건' }], di('pb2', 'PS2.x', 2.2, 2.4), ['np', 'NOT', 3.3, 2.4, ['pb2'], { note: '정지 누름' }], ['run', 'RS', 6.6, .8, ['on', 'np'], { note: '운전 기억' }], vw('wr', '운전', 7.7, .8, 'run'), di('rb', 'PR1.x', 5.5, 2.4), vw('wrs', 'Reset', 6.6, 2.4, 'rb')]),
   ...pg(1, [di('mn', 'PW1.main', 0, 0), di('gn', 'PW1.gen', 0, 1), di('ct', 'PW1.ctl', 0, 2), ['nm', 'NOT', 2.4, 0, ['pw'], { note: '전원 없음' }], ['nc', 'NOT', 1.2, 2, ['ct'], { note: '제어전원 이상' }], ['pw', 'OR', 1.2, .4, ['mn', 'gn'], { note: '전원 있음' }], ['t10', 'TON', 3.5, 0, ['nm'], { pt: 10000, note: '10초 이상 정전' }], ['big', 'OR', 4.7, .6, ['t10', 'nc'], { note: '완전정전 판정' }],
     ['anyc', 'NOR', 2.4, 3.4, ['cu1', 'cu2', 'cu3'], { note: '냉동기 모두 정지' }], ['back', 'AND', 3.6, 2.4, ['fo', 'pw', 'ct', 'anyc'], { note: '복전, 냉동기 정지' }], ['rt', 'TON', 4.9, 2.4, ['back'], { pt: 110000, note: '복전 110초 지연' }], ['fo', 'RS', 6.2, .6, ['big', 'rt'], { note: '완전정전 기억' }], vw('wfo', '완전정전', 7.4, .2, 'fo'), ['foy', 'DO', 7.4, 1.4, ['fo'], { sig: 'AL3.y' }],
@@ -387,7 +380,7 @@ const R15: Row[] = [
     vr('mfo', '완전정전', 5.2, 2.6), ['nfo', 'NOT', 6.4, 2.6, ['mfo'], { note: '정전 아님' }], ['per', 'AND', 7.6, 2.2, ['mch', 'nfo'], { note: '냉동기 허가 조건' }], vw('wper', '냉동기 허가', 8.8, 2.2, 'per'), vr('mrn', '운전', 6.4, 3.8), ['twr', 'AND', 7.6, 3.8, ['mrn', 'mch', 'nfo'], { note: '냉각탑 허가 조건' }], vw('wtr', '냉각탑 운전', 8.8, 3.8, 'twr')]),
   ...chAlarm(10), ...pg(10, [vr('h1v', '냉동기 통신 이상', 0, 4.6), vr('h2v', '완전정전', 0, 5.6), vr('h3v', '감시 멈춤', 0, 6.6), ['hfr', 'OR', 1.3, 5, ['h1v', 'h2v', 'h3v', 'md:FREE'], { note: '대수 고정 조건' }], vw('whd', '대수 고정', 2.6, 5, 'hfr'), vr('abr', '차압 이상', 2.6, 6.4), ['al', 'OR', 4, 1.6, ['cal', 'csf', 'tal', 'abr', 'md:FAIL', 'fo'], { note: '종합 경보' }], ['az', 'DO', 5.3, 1.9, ['al'], { sig: 'AL9.y' }]]),
 ]
-const P15 = ['운전 요구', '정전과 복전', '냉동기 대수', '세트 1', '세트 2', '세트 3', '냉수펌프 속도', '냉각탑 대수', '냉각탑 3대', '모드와 허가', '경보와 대수 고정']
+export const P15 = ['운전 요구', '정전과 복전', '냉동기 대수', '세트 1', '세트 2', '세트 3', '냉수펌프 속도', '냉각탑 대수', '냉각탑 3대', '모드와 허가', '경보와 대수 고정']
 const a15 = () => { const p = auto(E15, R15, P15, ['P1.x_', 'W1.hz', 'W2.hz', 'W3.hz'], { cond: { 'cond.load': 40 } }); return p }
 const s15 = ['기동버튼 또는 부하측 냉수밸브 70% 이상 5분이면 기동하고, 정지버튼이면 정지한다.', '냉수 온도 21℃ 이상 5분이면 1세트 추가, 19℃ 이하 5분이면 1세트 정지한다. 추가 후 15분은 정지하지 않는다. 고장 난 세트는 예비로 바꾼다.', '냉수펌프는 차압 100 kPa, 냉각탑은 냉각수 25℃를 지키도록 속도를 조절한다. 냉각탑은 대수도 조절한다.', '냉방 모드는 운영자 승인으로 바꾼다. 프리쿨링에서는 냉동기와 냉각탑을 세우고 펌프는 계속 돌린다.', '정전 10초 이상이면 냉동기와 냉각탑 명령을 끊고 냉수펌프는 계속 돌린다. 복전 110초 뒤 다시 기동한다.', '정전, 프리쿨링, 통신 이상일 때는 대수를 바꾸지 않는다. 전원이 없어 멈춘 장비를 고장으로 판정하지 않는다.', '고장, 정전, 전환 실패, 통신 이상, 센서 이상이면 종합 경보를 낸다.']
 const on15 = press(1, 'PS1')

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { BLOCKS, constOf, countOf, inPorts, LOGIC_BLOCKS, outPorts, parOf, PT_LABEL } from './blocks'
 import { isMacro, portLabel, portsIn, portsOut } from './flat'
 import { BLOCK_HELP } from './help'
+import { nodeName } from './checks'
 import { LESSONS } from './lessons'
 import { emptyProject, EQ, isIO, isOut, LNode, Macro, placed, Project, signals } from './model'
 import type { Change } from './ui'
@@ -38,11 +39,19 @@ export function Inspector({ p, sel, change, remove, locked, openHelp, group, ung
     {b?.vary && <label>{b.vary[3]}<span className="num"><button aria-label="입력 줄이기" disabled={locked || cnt <= b.vary[0]} onClick={() => resize(cnt - 1)}>−</button><b>{cnt}개</b><button aria-label="입력 늘리기" disabled={locked || cnt >= b.vary[1]} onClick={() => resize(cnt + 1)}>+</button></span></label>}
     {b?.time && <label>{PT_LABEL[n.type] ?? '설정 시간(초)'}<Num key={n.id} min="0.1" disabled={locked} v={(n.pt ?? 0) / 1000} set={v => set({ pt: v > 0 ? Math.round(v * 10) * 100 : 0 }, 'pt')} /></label>}
     {b?.par.map(x => <label key={n.id + x.k}>{x.label}{x.opts ? <select disabled={locked} value={parOf(n, x.k)} onChange={e => set({ c: { ...n.c, [x.k]: +e.target.value } })}>{x.opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select> : <Num disabled={locked} min={x.min} v={parOf(n, x.k)} set={v => { if (x.min === undefined || v >= x.min) set({ c: { ...n.c, [x.k]: v } }, 'par' + x.k) }} />}</label>)}
+    {!locked && <Cross p={p} n={n} change={change} />}
     {free.length > 0 && <><h4>선이 없는 숫자 단자의 값</h4>{free.map(q => <label key={n.id + q.k}>{portLabel(p, n, q.k)}<Num disabled={locked} v={mac ? n.c?.[q.k] ?? 0 : constOf(n, q)} set={v => set({ c: { ...n.c, [q.k]: v } }, 'c' + q.k)} /></label>)}</>}
     <p>{mac ? `여러 블록을 묶은 사용자 블록입니다. 입력 ${portsIn(p, n).length}개, 출력 ${portsOut(p, n).length}개입니다. 안을 보거나 고치려면 “풀기”를 누르세요.` : BLOCK_HELP[n.type].role}</p>
     <div className="btns">{!mac && <button onClick={() => openHelp(n.type)}>자세한 설명</button>}{mac && !locked && <button onClick={() => ungroup(n.id)}>풀기</button>}{!locked && <button onClick={remove}>지우기</button>}</div></div>
 }
 
+/** 다른 페이지의 블록과 잇기. 선을 끌 수 없으므로 목록에서 고른다. */
+function Cross({ p, n, change }: { p: Project; n: LNode; change: Change }) {
+  const far = p.nodes.filter(m => (m.page ?? 0) !== (n.page ?? 0)), ps = portsIn(p, n); if (!ps.length || (p.pages?.length ?? 1) < 2 || !far.length) return null
+  const from = (k: string) => p.edges.find(e => e.to === n.id && e.port === k), isFar = (id: string) => far.some(m => m.id === id), list = ps.filter(q => { const e = from(q.k); return !e || isFar(e.from) }); if (!list.length) return null
+  const set = (k: string, v: string) => change(p => { const [a, out] = v.split('|'); return { ...p, edges: [...p.edges.filter(e => !(e.to === n.id && e.port === k)), ...(v ? [{ id: `${a}.${out}-${n.id}-${k}`, from: a, to: n.id, port: k, out }] : [])] } })
+  return <details className="cross" open={list.some(q => from(q.k))}><summary>다른 페이지에서 잇기</summary>{list.map(q => { const e = from(q.k); return <label key={q.k}>{portLabel(p, n, q.k)} 단자<select value={e ? `${e.from}|${e.out ?? portsOut(p, far.find(m => m.id === e.from)!)[0]?.k}` : ''} onChange={x => set(q.k, x.target.value)}><option value="">연결 없음</option>{p.pages!.map((g, i) => { const l = far.filter(m => (m.page ?? 0) === i).flatMap(m => portsOut(p, m).map((o, _, r) => [`${m.id}|${o.k}`, `${nodeName(p, m)}${r.length > 1 ? `의 ${portLabel(p, m, o.k)}` : ''}`])); return l.length > 0 && <optgroup key={i} label={g}>{l.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</optgroup> })}</select></label> })}</details>
+}
 const KINDS: [string, string[]][] = [
   ['제어반과 화면', ['switch', 'button', 'stop', 'lamp', 'buzzer', 'creq', 'sp', 'disp']],
   ['서버실', ['crah', 'unit', 'cdev', 'temp', 'humi', 'leak', 'motor', 'pump', 'valve']],

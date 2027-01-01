@@ -8,7 +8,7 @@ import { isMacro, makeMacro, unMacro } from './flat'
 import { Flow } from './Flow'
 import { Guide, SCREENS } from './Guide'
 import { Help } from './Help'
-import { Lesson, LESSONS, Screen } from './lessons'
+import { Lesson, LESSONS, noOf, Own, Screen, SMALL, Step } from './lessons'
 import { emptyProject, isOut, LEdge, LNode, Macro, Project } from './model'
 import { Equip, Inspector, Palette } from './Palette'
 import { MapSize, Result, View } from './Result'
@@ -18,8 +18,8 @@ import './style.css'
 import { version } from '../package.json'
 
 const uid = () => 'n' + Math.random().toString(36).slice(2, 9)
-const phases = (l: Lesson): Phase[] => [...(l.follow ? ['follow' as const] : []), ...(l.solo ? ['solo' as const] : []), 'review', 'quiz']
-const first = (l: Lesson | undefined, ph: Phase): Project => !l ? emptyProject() : ph === 'review' ? l.review.vendor() : ph === 'solo' ? l.solo!.start?.() ?? emptyProject(l.solo!.eq) : ph === 'quiz' ? emptyProject() : l.follow!.start?.() ?? emptyProject(l.eq)
+const phases = (l: Lesson): Phase[] => [...(l.follow ? ['follow' as const] : []), ...(l.solo ? ['solo' as const] : []), ...(l.review ? ['review' as const, 'quiz' as const] : [])]
+const first = (l: Lesson | undefined, ph: Phase, own?: Own): Project => !l ? emptyProject() : ph === 'review' ? l.review!.vendor() : ph === 'solo' ? l.solo!.start?.() ?? emptyProject(l.solo!.eq) : ph === 'quiz' ? emptyProject() : l.follow!.start?.(own) ?? emptyProject(l.eq)
 type Snap = { t: number; events: Sim['events']; s: ReturnType<Sim['snapshot']>; rel: Record<string, number>; script: Case['acts'] }
 
 function App() {
@@ -48,11 +48,12 @@ function App() {
   }
   const remove = () => { change(p => ({ ...p, nodes: p.nodes.filter(n => !sel.includes(n.id)), edges: p.edges.filter(e => !sel.includes(e.id) && !sel.includes(e.from) && !sel.includes(e.to)) })); setSel([]) }
   const enter = (l: Lesson | undefined, ph: Phase) => {
-    const k = `${l?.id ?? 'free'}:${ph}`, fresh = !works.current.has(k); if (fresh) works.current.set(k, newWork(first(l, ph)))
+    const k = `${l?.id ?? 'free'}:${ph}`, fresh = !works.current.has(k); if (fresh) works.current.set(k, newWork(first(l, ph, id => passed.includes(`${id}:follow`) ? works.current.get(`${id}:follow`)?.p : undefined)))
     const w = works.current.get(k)!, st = ph === 'follow' ? l!.follow!.steps[w.step] : undefined
-    setAt({ l, ph }); setScreen(st?.screen ?? 'wiring'); setPage(st?.page ?? 0); setSel([]); setRunning(false); setTesting(false); setMsg(''); saved.current = undefined; reset(true, w.p)
+    setAt({ l, ph }); setScreen(st?.screen ?? 'wiring'); setPage(st?.page ?? 0); setSel([]); setRunning(false); setTesting(false); setMsg(''); saved.current = undefined; reset(true, w.p); look(st)
   }
-  const go = (x: Screen, page?: number) => { if (testing && x !== 'wiring') { setTesting(false); setRunning(false); reset() } setScreen(x); if (page !== undefined) { setPage(page); setSel([]) } }
+  const look = (st?: Step) => { if (st?.near) setFocus(`@${st.near.join()}#${Date.now()}`) }
+  const go = (x: Screen, page?: number, st?: Step) => { look(st); if (testing && x !== 'wiring') { setTesting(false); setRunning(false); reset() } setScreen(x); if (page !== undefined) { setPage(page); setSel([]) } }
   const show = (id: string) => { const n = p.nodes.find(n => n.id === id.split('/')[0]); if (!n) return; setPage(n.page ?? 0); setSel([n.id]); setFocus(`${n.id}#${Date.now()}`) }
 
   const stepOnce = () => {
@@ -103,8 +104,10 @@ function App() {
   const add = (d: string, x?: number, y?: number) => {
     const [t, sig] = d.split('|'), mac = isMacro(t), all = { ...lib.current, ...p.macros }; if (locked || (mac ? !all[t.slice(2)] : !BLOCKS[t])) return
     const here = p.nodes.filter(n => (n.page ?? 0) === pg), id = uid(), inner = here.filter(n => !isOut(n.type)).map(n => n.x), col = sig ? (isOut(t) ? Math.max(440, ...inner.map(x => x + 220)) : 0) : 220
-    let py = y ?? 0; if (y === undefined) while (here.some(n => Math.abs(n.x - col) < 180 && Math.abs(n.y - py) < 90)) py += 100
-    change(p => ({ ...p, ...(mac ? { macros: { ...all } } : {}), nodes: [...p.nodes, { id, type: t, x: Math.round((x ?? col) / 10) * 10, y: Math.round(py / 10) * 10, ...(pg ? { page: pg } : {}), ...(sig ? { sig } : {}), ...(!mac && BLOCKS[t].vary ? { n: BLOCKS[t].vary![2] } : {}), ...(!mac && BLOCKS[t].time ? { pt: PT_DEF[t] ?? 5000 } : {}) }] })); setSel([id]); if (x === undefined) setFocus(`*#${id}`)
+    // 안내를 따라 만들 때는 정답과 같은 자리에 놓아 그림이 가지런하게 한다
+    const want = y === undefined && at?.ph === 'follow' ? at.l!.follow!.steps[work!.step]?.put?.find(n => n.type === t && (n.sig ?? '') === (sig ?? '') && (n.page ?? 0) === pg && !here.some(m => Math.abs(m.x - n.x) < 150 && Math.abs(m.y - n.y) < 60)) : undefined
+    let py = want?.y ?? y ?? 0; if (y === undefined && !want) while (here.some(n => Math.abs(n.x - col) < 180 && Math.abs(n.y - py) < 90)) py += 100
+    change(p => ({ ...p, ...(mac ? { macros: { ...all } } : {}), nodes: [...p.nodes, { id, type: t, x: Math.round((want?.x ?? x ?? col) / 10) * 10, y: Math.round(py / 10) * 10, ...(pg ? { page: pg } : {}), ...(sig ? { sig } : {}), ...(!mac && BLOCKS[t].vary ? { n: BLOCKS[t].vary![2] } : {}), ...(!mac && BLOCKS[t].time ? { pt: PT_DEF[t] ?? 5000 } : {}) }] })); setSel([id]); if (x === undefined && !want) setFocus(`*#${id}`)
   }
   const group = (name: string) => { const ids = p.nodes.filter(n => sel.includes(n.id) && !n.sig && n.type !== 'VW' && n.type !== 'VR').map(n => n.id), id = uid(), has = { ...lib.current, ...p.macros }; let nm = name, i = 2; while (Object.hasOwn(has, nm)) nm = `${name} ${i++}`; const q = makeMacro(p, ids, nm, id); lib.current[nm] = q.macros![nm]; change(() => q); setSel([id]); setMsg(`“${nm}”(으)로 묶었습니다. 왼쪽 목록의 “내 블록”에서 다시 쓸 수 있습니다.`) }
   const setDirty = (v: boolean) => { if (dirty.current !== v) { dirty.current = v; host?.postMessage(JSON.stringify({ Kind: 'dirty', Dirty: v })) } }
@@ -113,20 +116,21 @@ function App() {
   const open = async (f?: File) => { if (!f) return; try { load(parseProject(await f.text()), '파일을 열었습니다.') } catch (e) { setMsg(e instanceof SyntaxError ? '읽을 수 없는 파일입니다. 이 프로그램에서 저장한 .json 파일을 고르세요.' : (e as Error).message) } }
   const markPass = (k: string) => setPassed(x => x.includes(k) ? x : [...x, k])
 
+  const now = last?.l?.no ?? LESSONS.find(l => !passed.some(k => k.startsWith(`${l.id}:`)))?.no ?? 1
   const helpEl = help !== null && <Help topic={help} setTopic={setHelp} close={() => setHelp(null)} teacher={teacher} setTeacher={setTeacher} />
   const chip = teacher && <span className="chip">강사 모드</span>
   if (!at || !work) return <div className="shell"><header className="top"><h1>데이터센터 자동제어 교육 시뮬레이터 <small>v{version}</small></h1>{chip}<span className="grow" /><button onClick={() => setHelp('g:teacher')}>강사용</button><button onClick={() => setHelp('g:start')}>도움말 (F1)</button></header>
     <div className="row"><main className="home">
-      {last && <div className="back"><button className="primary" autoFocus onClick={() => setAt(last)}>← 돌아가기</button><span>하던 과정: <b>{last.l ? `${last.l.no}. ${last.l.title}, ${PHASE[last.ph]}` : '프리모드'}</b></span></div>}
-      <p className="lead">결선하고, 로직을 만들고, 동작을 확인합니다. 처음이면 과정 1의 따라 만들기부터 시작하세요.</p>
+      {last && <div className="back"><button className="primary" autoFocus onClick={() => setAt(last)}>← 돌아가기</button><span>하던 과정: <b>{last.l ? `${noOf(last.l)}. ${last.l.title}${last.l.sub ? '' : `, ${PHASE[last.ph]}`}` : '프리모드'}</b></span></div>}
+      <p className="lead">결선하고, 로직을 만들고, 동작을 확인합니다. 처음이면 과정 1부터 시작하세요. 과정마다 작은 단품을 하나씩 만들어 확인하고, 그다음에 이어 붙입니다.</p>
       <div className="extra"><button onClick={() => enter(undefined, 'free')}><b>프리모드</b><span>설비를 골라 로직을 자유롭게 만듭니다.</span></button></div>
-      {[...new Set(LESSONS.map(l => l.part))].map(part => <section key={part}><h2 className="part">{part}</h2>{LESSONS.filter(l => l.part === part).map(l => <div key={l.id} className="course"><div className="cn">{l.no}</div><div><h3>{l.title}</h3><p>{l.goal}</p></div><div className="phases">{phases(l).map(ph => <button key={ph} onClick={() => enter(l, ph)}>{passed.includes(`${l.id}:${ph}`) && <b>✓ </b>}{PHASE[ph]}</button>)}</div></div>)}</section>)}
+      {[...new Set(LESSONS.map(l => l.part))].map(part => <section key={part}><h2 className="part">{part}</h2>{LESSONS.filter(l => l.part === part).map(l => <Course key={l.id} l={l} open={l.no === now} passed={passed} enter={enter} />)}</section>)}
       <p className="dim">이 프로그램은 스스로 파일을 남기지 않으므로, 창을 닫기 전에 필요한 작업을 저장하세요.</p>
     </main>{helpEl}</div></div>
 
   return <div className="shell">
-    <header className="top"><button onClick={() => { setRunning(false); setHelp(null); setMsg(''); if (testing) { setTesting(false); reset() } setLast(at); setAt(null) }}>과정 목록</button><h1>{at.l ? `${at.l.no}. ${at.l.title}` : '프리모드'}</h1>{chip}
-      {at.l && <nav className="seg" aria-label="학습 단계">{phases(at.l).map(ph => <button key={ph} aria-pressed={at.ph === ph} onClick={() => enter(at.l, ph)}>{PHASE[ph]}</button>)}</nav>}
+    <header className="top"><button onClick={() => { setRunning(false); setHelp(null); setMsg(''); if (testing) { setTesting(false); reset() } setLast(at); setAt(null) }}>과정 목록</button><h1>{at.l ? `${noOf(at.l)}. ${at.l.title}` : '프리모드'}</h1>{chip}
+      {at.l && !at.l.sub && <nav className="seg" aria-label="학습 단계">{phases(at.l).map(ph => <button key={ph} aria-pressed={at.ph === ph} onClick={() => enter(at.l, ph)}>{PHASE[ph]}</button>)}</nav>}
       <span className="grow" /><button onClick={() => undo(-1)} disabled={!work.past.length} title="Ctrl+Z">되돌리기</button><button onClick={() => undo(1)} disabled={!work.next.length} title="Ctrl+Y">다시 하기</button>
       <button onClick={save}>저장</button><button onClick={() => file.current?.click()}>열기</button><input ref={file} type="file" accept=".json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = '' }} /><button onClick={openHelp}>도움말 (F1)</button></header>
     <div className="bar"><nav className="seg big" aria-label="작업 화면">{SCREENS.map(([k, n]) => <button key={k} aria-pressed={screen === k} onClick={() => go(k)}>{n}</button>)}</nav>
@@ -142,9 +146,17 @@ function App() {
         {screen === 'logic' && <><Pages p={p} page={pg} setPage={i => { setPage(i); setSel([]) }} change={change} locked={locked} /><div className="logic"><Palette p={p} add={add} locked={locked} lib={lib.current} /><div className="canvas"><Flow key={key + pg} p={p} page={pg} sim={s} live={s.started && s.logicOn} sel={sel} focus={focus} bad={new Set(locked ? [] : issues.filter(i => i.level === '오류' && i.node).map(i => i.node!))} readOnly={locked} onSel={setSel} onChange={change} onDrop={add} />
           {!p.nodes.some(n => (n.page ?? 0) === pg) && <div className="empty">왼쪽 목록에서 블록을 누르거나 끌어다 놓으세요.</div>}</div><Inspector p={p} sel={sel} change={change} remove={remove} locked={locked} openHelp={t => setHelp('b:' + t)} group={group} copy={copy} ungroup={id => { change(p => unMacro(p, id)); setSel([]) }} /></div></>}
         {screen === 'result' && <Result p={p} sim={s} press={press} draw={draw} view={view} setView={setView} map={map} setMap={setMap} ghost={ghost.current} setGhost={setGhost} saved={saved.current} snap={snap} show={id => { show(id); go('logic') }} />}
-        {screen !== 'result' && locked && <p className="issues dim">점검 결과는 제출한 뒤에 나옵니다. 먼저 직접 찾아보세요.</p>}{screen !== 'result' && !locked && (hints || at.l) && <Issues list={issues.filter(i => i.screen === screen)} pick={i => { setHelp('c:' + i.code); if (i.node) show(i.node) }} />}
+        {screen !== 'result' && locked && <p className="issues dim">점검 결과는 제출한 뒤에 나옵니다. 먼저 직접 찾아보세요.</p>}{screen !== 'result' && !locked && (hints || at.l) && <Issues quiet={!!at.l?.sub} list={issues.filter(i => i.screen === screen)} pick={i => { setHelp('c:' + i.code); if (i.node) show(i.node) }} />}
       </main>{helpEl}
     </div></div>
+}
+function Course({ l, open, passed, enter }: { l: Lesson; open: boolean; passed: string[]; enter: (l: Lesson, ph: Phase) => void }) {
+  const small = SMALL.filter(s => s.no === l.no), ok = (k: string) => passed.includes(k), done = small.filter(s => ok(`${s.id}:follow`)).length, next = small.find(s => !ok(`${s.id}:follow`))
+  const all = <div className="phases">{phases(l).map(ph => <button key={ph} onClick={() => enter(l, ph)}>{ok(`${l.id}:${ph}`) && <b>✓ </b>}{PHASE[ph]}</button>)}</div>
+  if (!small.length) return <div className="course"><div className="cn">{l.no}</div><div><h3>{l.title}</h3><p>{l.goal}</p></div>{all}</div>
+  return <details className="course multi" open={open}><summary><span className="cn">{l.no}</span><span><b className="ct">{l.title}</b><span className="cg">{l.goal}</span></span><span className="cnt">{done} / {small.length}</span></summary>
+    <ol className="small">{small.map(s => <li key={s.id} className={ok(`${s.id}:follow`) ? 'fin' : s === next ? 'cur' : ''}><span className="sn">{noOf(s)}</span><span className={`kind ${s.kind}`}>{s.kind === 'join' ? '합치기' : '단품'}</span><span className="st"><b>{s.title}</b><small>{s.goal}</small></span><button className={s === next ? 'primary' : ''} onClick={() => enter(s, 'follow')}>{ok(`${s.id}:follow`) ? '✓ 다시 보기' : '시작'}</button></li>)}
+      <li className="whole"><span className="sn">종합</span><span className="st"><b>{l.title} 전체</b><small>작은 과정을 마친 뒤, 안내 없이 만들고 업체 로직을 검토합니다.</small></span>{all}</li></ol></details>
 }
 function Pages({ p, page, setPage, change, locked }: { p: Project; page: number; setPage: (i: number) => void; change: (f: (p: Project) => Project, t?: string) => void; locked: boolean }) {
   const l = p.pages?.length ? p.pages : ['1 페이지'], [edit, setEdit] = useState(false); useEffect(() => setEdit(false), [page])
@@ -153,8 +165,8 @@ function Pages({ p, page, setPage, change, locked }: { p: Project; page: number;
     {!locked && <>{edit ? <input autoFocus aria-label="페이지 이름" value={l[page]} onChange={e => { const v = e.target.value; change(p => ({ ...p, pages: l.map((x, i) => i === page ? v : x) }), 'page' + page) }} onBlur={() => setEdit(false)} onKeyDown={e => { if (e.key === 'Enter') setEdit(false) }} /> : <button onClick={() => setEdit(true)}>이름 바꾸기</button>}
       <button onClick={() => { change(p => ({ ...p, pages: [...l, `${l.length + 1} 페이지`] })); setPage(l.length) }}>페이지 추가</button>{l.length > 1 && <button onClick={del}>페이지 삭제</button>}</>}</div>
 }
-function Issues({ list, pick }: { list: Issue[]; pick: (i: Issue) => void }) {
+function Issues({ list, pick, quiet }: { quiet: boolean; list: Issue[]; pick: (i: Issue) => void }) {
   const bad = list.filter(i => i.level === '오류').length
-  return <details className="issues" open={bad > 0}><summary>점검 결과: 오류 {bad}건, 주의 {list.filter(i => i.level === '주의').length}건, 참고 {list.filter(i => i.level === '참고').length}건</summary><ul>{list.map((i, k) => <li key={k}><button className="link" onClick={() => pick(i)}><b className={'lv ' + (i.level === '오류' ? 'e' : i.level === '주의' ? 'w' : '')}>{i.level}</b> {i.msg}</button></li>)}{!list.length && <li>발견된 문제가 없습니다.</li>}</ul></details>
+  return <details className="issues" open={bad > 0 && !quiet}><summary>점검 결과: 오류 {bad}건, 주의 {list.filter(i => i.level === '주의').length}건, 참고 {list.filter(i => i.level === '참고').length}건</summary><ul>{list.map((i, k) => <li key={k}><button className="link" onClick={() => pick(i)}><b className={'lv ' + (i.level === '오류' ? 'e' : i.level === '주의' ? 'w' : '')}>{i.level}</b> {i.msg}</button></li>)}{!list.length && <li>발견된 문제가 없습니다.</li>}</ul></details>
 }
 createRoot(document.getElementById('root')!).render(<App />)

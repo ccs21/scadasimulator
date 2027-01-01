@@ -28,7 +28,7 @@ describe('묶음 블록', () => {
   }, 60000)
 })
 describe('저장 파일', () => {
-  it('모든 과정의 정답과 업체 로직을 저장했다 열어도 같다', () => { for (const l of LESSONS) for (const p of [l.review.vendor(), ...(l.follow ? [l.follow.answer()] : []), ...(l.solo ? [l.solo.answer()] : [])]) expect(roundTrip(p)).toEqual(JSON.parse(JSON.stringify(p))) })
+  it('모든 과정의 정답과 업체 로직을 저장했다 열어도 같다', () => { for (const l of LESSONS) for (const p of [l.review!.vendor(), ...(l.follow ? [l.follow.answer()] : []), ...(l.solo ? [l.solo.answer()] : [])]) expect(roundTrip(p)).toEqual(JSON.parse(JSON.stringify(p))) })
   it('손상된 파일은 열지 않는다', () => {
     const a = L(5).follow!.answer()
     for (const p of [null, {}, { ...a, equipment: [{ id: 'x', type: '없음', label: 'x' }] }, { ...a, nodes: [{ ...a.nodes[0], type: '없음' }] }, { ...a, nodes: [a.nodes[0], a.nodes[0]] }, { ...a, nodes: [{ ...a.nodes[0], type: 'constructor' }] }]) expect(() => roundTrip(p as Project)).toThrow()

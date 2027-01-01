@@ -2,19 +2,24 @@
 import { BLOCKS, constOf, countOf, inPorts, outPorts, parOf, PT_DEF, PT_LABEL } from '../blocks'
 import { Case, secs, Sim } from '../engine'
 import { flatten } from '../flat'
-import { chName, chOf, COM_OK, Contact, Eq, isIO, LEdge, LNode, needsChannel, Project, SIGT, SigT, sigName, signals, sigOf, sigtOf } from '../model'
+import { ChDir, chName, chOf, COM_OK, Contact, Eq, isIO, LEdge, LNode, needsChannel, Project, SIGT, SigT, sigName, signals, sigOf, sigtOf } from '../model'
 
 export type Screen = 'wiring' | 'logic' | 'result'
 export interface Todo { t: string; ok?: (p: Project) => boolean }
-export interface Step { title: string; screen: Screen; todo: (string | Todo)[]; why: string; help?: string; page?: number; done: (p: Project, s: Sim) => boolean }
+export interface Step { title: string; screen: Screen; todo: (string | Todo)[]; why: string; help?: string; page?: number; put?: LNode[]; near?: [x: number, y: number, w: number, h: number]; done: (p: Project, s: Sim) => boolean }
 export interface Defect { title: string; cause: string; fix: string }
 export interface Review { seq: string[]; intro: string; vendor: () => Project; cases: Case[]; defects: Defect[] }
 export interface Lesson {
   id: string; no: number; title: string; goal: string; part: string; eq: Eq[]
-  follow?: { intro: string; start?: () => Project; steps: Step[]; answer: () => Project; cases: Case[] }
+  /** 작은 과정이면 과정 안의 순서와 종류. 큰 과정에는 없다. */
+  sub?: number; kind?: 'piece' | 'join'
+  follow?: { intro: string; start?: (own?: Own) => Project; steps: Step[]; answer: () => Project; cases: Case[] }
   solo?: { eq: Eq[]; start?: () => Project; seq: string[]; hints: string[]; cases: Case[]; answer: () => Project }
-  review: Review
+  review?: Review
 }
+/** 교육생이 끝낸 작은 과정의 결과를 돌려준다. 아직 끝내지 않았으면 undefined */
+export type Own = (id: string) => Project | undefined
+export const noOf = (l: Lesson) => l.sub ? `${l.no}-${l.sub}` : `${l.no}`
 
 export type Row = [id: string, type: string, x: number, y: number, from: (string | number)[], extra?: Partial<LNode>]
 const PORT: Record<string, string[]> = { SR: ['S1', 'R'], RS: ['S', 'R1'], R_TRIG: ['CLK'], F_TRIG: ['CLK'] }
@@ -43,6 +48,13 @@ export function addRows(p: Project, rows: Row[], page?: number) {
 /** 장비 표대로 통신 포인트를 모두 채운다 */
 export const commAll = (eq: Eq[]) => Object.fromEntries(signals({ equipment: eq } as Project).filter(s => s.spec.comm).map(s => [s.id, { ...s.spec.comm! }]))
 export const sigtAll = (eq: Eq[]) => Object.fromEntries(signals({ equipment: eq } as Project).filter(s => s.spec.sigt).map(s => [s.id, s.spec.sigt!])) as Record<string, SigT>
+/** 채널을 포인트 순서대로 자동 배치한다 */
+export function auto(eqs: Eq[], rows: Row[], pages: string[], skip: string[] = [], more: Partial<Project> = {}): Project {
+  const w: Record<ChDir, string[]> = { DI: [], DO: [], AI: [], AO: [] }, b: Record<string, Contact> = {}
+  for (const s of signals({ equipment: eqs } as Project)) { if (skip.some(k => s.id.endsWith(k))) continue; if (s.spec.dir in w) w[s.spec.dir as ChDir].push(s.id); if (s.spec.safe) b[s.id] = 'b' }
+  const size = { DI: w.DI.length > 16 ? 32 : 16, DO: w.DO.length > 16 ? 32 : 16, AI: w.AI.length > 8 ? 16 : 8, AO: w.AO.length > 8 ? 16 : 8 }
+  return build(eqs, [w.DI, w.DO, w.AI, w.AO], b, rows, { size, comm: commAll(eqs), sigt: sigtAll(eqs), pages, ...more })
+}
 export const eq = (id: string, type: string, label: string, x: Partial<Eq> = {}): Eq => ({ id, type, label, ...x })
 export const sp = (id: string, label: string, def: number, min: number, max: number, unit: string) => eq(id, 'sp', label, { def, min, max, unit })
 export const press = (t: number, b: string): [number, string, boolean][] => [[t, `${b}.on`, true], [t + .5, `${b}.on`, false]]
@@ -65,8 +77,8 @@ export const did = (s: Sim, sig: string, v: boolean) => s.events.some(e => e.sig
 const COMM = new Set(['AND', 'OR', 'NAND', 'NOR', 'XOR', 'ADD', 'MUL', 'MIN', 'MAX', 'AVG'])
 const same = (a: LNode, u: LNode) => a.type === u.type && a.sig === u.sig && (a.pt ?? 0) === (u.pt ?? 0) && (a.name ?? '') === (u.name ?? '') && countOf(u) >= countOf(a) && BLOCKS[a.type].par.every(x => parOf(a, x.k) === parOf(u, x.k)) && inPorts(a).every(q => q.t !== 'N' || COMM.has(a.type) || constOf(a, q) === constOf(u, q) || !(q.k in (a.c ?? {})))
 /** 정답의 블록마다 같은 역할을 하는 블록을 찾는다. ids에 없는 블록에서 오는 선은 아직 보지 않는다. */
-export function matchTo(answer: Project, ids: Set<string>, p: Project): Map<string, Set<string>> {
-  const an = answer.nodes.filter(n => ids.has(n.id)), ae = answer.edges.filter(e => ids.has(e.from) && ids.has(e.to)), M = new Map(an.map(a => [a.id, new Set(p.nodes.filter(u => same(a, u)).map(u => u.id))]))
+export function matchTo(answer: Project, ids: Set<string>, p: Project, skip?: Set<string>): Map<string, Set<string>> {
+  const an = answer.nodes.filter(n => ids.has(n.id)), ae = answer.edges.filter(e => ids.has(e.from) && ids.has(e.to) && !skip?.has(e.id)), M = new Map(an.map(a => [a.id, new Set(p.nodes.filter(u => same(a, u)).map(u => u.id))]))
   const into = new Map<string, LEdge[]>(); for (const e of p.edges) into.set(e.to, [...(into.get(e.to) ?? []), e])
   const first = (q: Project, id: string) => { const n = q.nodes.find(n => n.id === id); return n && !n.type.startsWith('U:') ? outPorts(n)[0]?.k : 'o0' }
   for (let go = true; go;) {
@@ -80,13 +92,18 @@ export function matchTo(answer: Project, ids: Set<string>, p: Project): Map<stri
 }
 const GROUP: Record<string, string> = { DI: '입력 포인트', AI: '입력 포인트', CI: '입력 포인트', HMI: '입력 포인트', DO: '출력 포인트', AO: '출력 포인트', CO: '출력 포인트', HMO: '출력 포인트' }
 export const callName = (p: Project, n: LNode) => n.sig ? `“${sigName(p, n.sig)}”` : n.type === 'VR' ? `VR “${n.name}”` : n.note ? `“${n.note}”(${n.type})` : n.type
-/** 정답에서 블록 몇 개를 골라 로직 단계를 만든다. 할 일 문장과 완료 확인이 자동으로 정답과 맞춰진다. */
-export function logicSteps(answer: () => Project, parts: { title: string; ids: string; why: string; help?: string; extra?: string[] }[], given: string[] = []): Step[] {
-  const A = answer(), seen = new Set(given), node = (id: string) => { const n = A.nodes.find(n => n.id === id); if (!n) throw new Error(`단계: ${id} 없음`); return n }
-  return parts.map(part => {
-    const mine = part.ids.split(' '), before = new Set(seen); mine.forEach(i => seen.add(i)); const now = new Set(seen), todo: Todo[] = []
-    const ok = (i: string) => (p: Project) => cached(A, now, p).get(i)!.size > 0
-    const wire = (e: LEdge) => { const s = node(e.from), d = node(e.to), so = outPorts(s), di = inPorts(d); return `${callName(A, s)}${so.length > 1 ? `의 ${e.out}` : ''}을(를) ${callName(A, d)}${di.length > 1 ? `의 ${e.port}` : ''}에 연결합니다.` }
+/** 정답에서 블록 몇 개를 골라 로직 단계를 만든다. 할 일 문장과 완료 확인이 자동으로 정답과 맞춰진다.
+ *  have는 이미 놓여 있는 로직이다. ids에서 “>이름”은 이미 있는 블록에 선만 잇는다는 뜻이다. */
+export interface Part { title: string; ids: string; why: string; help?: string; extra?: string[] }
+export function logicSteps(answer: () => Project, parts: Part[], have?: Project): Step[] {
+  const A = answer(), seen = new Set(have?.nodes.map(n => n.id)), node = (id: string) => { const n = A.nodes.find(n => n.id === id); if (!n) throw new Error(`단계: ${id} 없음`); return n }
+  const old = new Set(have?.edges.map(e => e.id)), wait = new Set(A.edges.filter(e => seen.has(e.from) && seen.has(e.to) && !old.has(e.id)).map(e => e.id)), A2 = new Map(A.edges.map(e => [e.id, e]))
+  const ties = parts.map(p => p.ids.split(' ').filter(i => i[0] === '>').map(i => i.slice(1)))
+  const out = parts.map((part, k) => {
+    const later = new Set(ties.slice(k + 1).flat()), all = part.ids.split(' ').filter(Boolean), mine = all.filter(i => i[0] !== '>'), tie = all.filter(i => i[0] === '>').map(i => i.slice(1)), before = new Set(seen); mine.forEach(i => { if (seen.has(i)) throw new Error(`단계: ${i} 두 번`); node(i); seen.add(i) }); const now = new Set(seen), todo: Todo[] = []
+    const pre = new Set(wait), links = [...wait].map(i => A2.get(i)!).filter(e => tie.includes(e.to)); links.forEach(e => wait.delete(e.id)); for (const e of A.edges) if (later.has(e.to) && before.has(e.to) && now.has(e.from) && !before.has(e.from)) wait.add(e.id); const skip = new Set(wait)
+    const ok = (i: string) => (p: Project) => cached(A, now, p, skip).get(i)!.size > 0
+    const wire = (e: LEdge) => { const s = node(e.from), d = node(e.to), so = outPorts(s), di = inPorts(d); return `${callName(A, s)}${so.length > 1 ? `의 ${e.out}` : ''}을(를) ${callName(A, d)}${di.length > 1 ? `의 ${e.port}` : ''}에 연결합니다.${(s.page ?? 0) !== (d.page ?? 0) ? ` 다른 페이지에 있으므로 ${callName(A, d)}을(를) 고른 뒤 오른쪽의 “다른 페이지에서 잇기”를 씁니다.` : ''}` }
     for (const id of mine) {
       const n = node(id), b = BLOCKS[n.type], es = A.edges.filter(e => e.to === id && now.has(e.from)), set: string[] = []
       if (n.sig) todo.push({ t: `${GROUP[n.type]}에서 ${callName(A, n)}을(를) 놓습니다.${es.length ? ` ${es.map(wire).join(' ')}` : ''}`, ok: ok(id) })
@@ -99,12 +116,17 @@ export function logicSteps(answer: () => Project, parts: { title: string; ids: s
         todo.push({ t: `${b.group}에서 ${n.type}을(를) 놓${n.note ? `고 이름을 “${n.note}”(으)로 적습니다.` : '습니다.'} ${[...set, ...es.map(wire)].join(' ')}`, ok: ok(id) })
       }
     }
-    for (const e of A.edges) if (now.has(e.to) && before.has(e.to) && now.has(e.from) && !before.has(e.from)) todo.push({ t: wire(e), ok: p => { const M = cached(A, now, p); return M.get(e.to)!.size > 0 && M.get(e.from)!.size > 0 } })
-    return { title: part.title, screen: 'logic', why: part.why, help: part.help, page: node(mine[0]).page, todo: [...todo, ...(part.extra ?? [])], done: p => { const M = cached(A, now, p); return [...now].every(i => M.get(i)!.size > 0) } }
+    for (const e of links) todo.push({ t: wire(e), ok: p => { const M = cached(A, before, p, pre); return p.edges.some(x => M.get(e.from)!.has(x.from) && M.get(e.to)!.has(x.to) && (COMM.has(node(e.to).type) || x.port === e.port) && (outPorts(node(e.from)).length < 2 || x.out === e.out)) } })
+    for (const e of A.edges) if (now.has(e.to) && before.has(e.to) && now.has(e.from) && !before.has(e.from) && !skip.has(e.id)) todo.push({ t: wire(e), ok: p => { const M = cached(A, now, p, skip); return M.get(e.to)!.size > 0 && M.get(e.from)!.size > 0 } })
+    if (!todo.length) throw new Error(`단계: “${part.title}”에 할 일이 없음`)
+    const ends = A.edges.filter(e => mine.includes(e.from) && before.has(e.to) && !skip.has(e.id) || links.includes(e)).flatMap(e => [e.from, e.to]), area = [...mine, ...tie, ...ends].map(node), pgn = node(mine[0] ?? tie[0]).page, on = area.filter(n => n.page === pgn), x = Math.min(...on.map(n => n.x)), y = Math.min(...on.map(n => n.y))
+    return { title: part.title, screen: 'logic' as const, why: part.why, help: part.help, page: pgn, put: mine.map(node), near: [x, y, Math.max(...on.map(n => n.x)) - x + 200, Math.max(...on.map(n => n.y)) - y + 110] as Step['near'], todo: [...todo, ...(part.extra ?? [])], done: (p: Project) => { const M = cached(A, now, p, skip); return [...now].every(i => M.get(i)!.size > 0) } }
   })
+  if (wait.size) throw new Error(`단계: 잇지 않은 선 ${[...wait].join(', ')}`)
+  return out
 }
-let memo: { a: Project; k: Set<string>; p: Project; m: Map<string, Set<string>> } | undefined
-const cached = (a: Project, k: Set<string>, p: Project) => { if (memo?.a !== a || memo.k !== k || memo.p !== p) memo = { a, k, p, m: matchTo(a, k, p.macros ? { ...p, ...(f => ({ nodes: f.nodes, edges: f.edges }))(flatten(p)) } : p) }; return memo.m }
+let memo: { a: Project; k: Set<string>; p: Project; m: Map<string, Set<string>> }[] = []
+const cached = (a: Project, k: Set<string>, p: Project, skip?: Set<string>) => { let c = memo.find(c => c.a === a && c.k === k && c.p === p); if (!c) memo = [c = { a, k, p, m: matchTo(a, k, p.macros ? { ...p, ...(f => ({ nodes: f.nodes, edges: f.edges }))(flatten(p)) } : p, skip) }, ...memo.slice(0, 1)]; return c.m }
 
 /** 결선 단계: 채널 순서대로 배치할 포인트를 안내한다. */
 export function wireStep(answer: () => Project, title: string, dirs: string, why: string, help?: string, only?: (sig: string) => boolean): Step {
