@@ -133,7 +133,8 @@ const cached = (a: Project, k: Set<string>, p: Project, skip?: Set<string>) => {
 export function wireStep(answer: () => Project, title: string, dirs: string, why: string, help?: string, only?: (sig: string) => boolean): Step {
   const A = answer(), list = Object.entries(A.wiring).filter(([c, s]) => dirs.includes(c.slice(0, 2)) && (!only || only(s))), todo: Todo[] = []
   for (const [ch, s] of list) { const spec = sigOf(A, s)!.spec, b = A.contacts[s] === 'b', t = spec.sigt; todo.push({ t: `${chName(ch)}에 “${sigName(A, s)}”을(를) 고릅니다.${b ? ' 접점은 b로 바꿉니다.' : ''}${t ? ` 신호는 ${SIGT[t]}로 고릅니다.` : ''}`, ok: p => wired(p, s) && (!!p.contacts[s] && p.contacts[s] === 'b') === b && (!t || sigtOf(p, s) === t) }) }
-  if (dirs.includes('DI') && !only) todo.push({ t: '입력 모듈의 COM을 “0V”로 고릅니다.', ok: p => p.com.DI === 'N24' }); if (dirs.includes('DO') && !only) todo.push({ t: '출력 모듈의 COM을 “+24V”로 고릅니다.', ok: p => p.com.DO === 'P24' })
+  const on = (d: string) => dirs.includes(d) && !only && Object.keys(A.wiring).some(c => c.startsWith(d)) // 포인트가 없는 모듈은 화면에 나오지 않는다
+  if (on('DI')) todo.push({ t: '입력 모듈의 COM을 “0V”로 고릅니다.', ok: p => p.com.DI === 'N24' }); if (on('DO')) todo.push({ t: '출력 모듈의 COM을 “+24V”로 고릅니다.', ok: p => p.com.DO === 'P24' })
   return { title, screen: 'wiring', todo, why, help, done: p => todo.every(x => x.ok!(p)) }
 }
 export function commStep(answer: () => Project, title: string, ids: string[], why: string, help?: string): Step {

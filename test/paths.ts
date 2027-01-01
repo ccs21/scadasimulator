@@ -1,0 +1,36 @@
+// 확인 단계의 안내대로 조작했을 때의 순서. 시험 항목만으로는 끝나지 않는 확인 단계에 쓴다.
+import { Case } from '../src/engine'
+type Acts = Case['acts']
+const tap = (t: number, id: string): Acts => [[t, `${id}.on`, true], [t + .3, `${id}.on`, false]]
+export const PATH: Record<string, Acts> = {
+  'S3-1|4': [[1, 'TS1.on', true], [10, 'MF1.nofb', true]],
+  'S3-4|1': [...tap(1, 'PB1'), [10, 'LK1.on', true], [20, 'LK1.on', false], ...tap(22, 'PB3'), [30, 'MF1.nofb', true]],
+  'S4-2|2': [[1, 'cond.tin', 29], [60, 'cond.tin', 24]],
+  'S4-4|1': [[1, 'cond.rh', 70], [200, 'cond.rh', 50], [300, 'cond.tin', 29]],
+  'S4-5|2': [[1, 'cut:TT1.t', true], [20, 'cut:TT1.t', false]],
+  'S6-1|3': [[1, 'TS1.on', true], [20, 'U1.olf', true], [40, 'U1.olf', false], ...tap(45, 'PB3')],
+  'S6-7|3': [[0, 'clock', 599], [1, 'SS1.on', true], [120, 'U2.olf', true]],
+  'S7-1|4': [[1, 'cond.it', 60]],
+  'S7-2|4': [[1, 'SS1.on', true], [5, 'SP1.v', 30]],
+  'S7-4|2': [[1, 'SS1.on', true], [10, 'AC1.nocom', true], [40, 'AC1.nocom', false]],
+  'S8-1|3': [[1, 'SS1.on', true], [40, 'SS1.on', false]],
+  'S8-2|5': [[0, 'P1.nofb', true], [1, 'TS2.on', true], [30, 'P1.nofb', false], ...tap(31, 'PB3')],
+  'S8-3|2': [[1, 'SS1.on', true], [90, 'SS1.on', false]],
+  'S8-5|1': [[1, 'SS1.on', true], [150, 'P1.olf', true]],
+  'S8-6|2': [[1, 'TS4.on', true], [20, 'TS4.on', false], [30, 'T1.nostart', true], [31, 'TS4.on', true]],
+  'S8-8|3': [[1, 'TS5.on', true], [60, 'C1.nocom', true], [80, 'C1.nocom', false], [90, 'C1.olf', true]],
+  'S8-12|1': [...tap(1, 'PB1'), ...tap(400, 'PB2')],
+  'S8-14|3': [...tap(1, 'PB1'), [400, 'T1.olf', true]],
+  'S9-1|3': [[1, 'SS1.on', true], [60, 'cond.load', 55]],
+  'S9-4|2': [[1, 'SS1.on', true], [60, 'TS2.on', true], [200, 'TS3.on', true], [400, 'TS3.on', false]],
+  'S9-6|3': [[1, 'SS1.on', true], [10, 'FS1.on', true], [20, 'SP7.v', 2]],
+  'S10-4|2': [[1, 'SS1.on', true], [30, 'T1.nocom', true], [60, 'T1.nocom', false], [70, 'T1.olf', true]],
+  'S12-5|2': [[0, 'M3.on', true], [1, 'SS1.on', true], ...tap(20, 'PB4'), [120, 'M3.on', false], ...tap(130, 'PB4')],
+  'S13-2|2': [[0, 'DN1.on', true], [1, 'SP9.v', 15], ...tap(330, 'PB1'), [340, 'SP9.v', 30], ...tap(700, 'PB1')],
+  'S14-4|4': [[1, 'SS1.on', true], [150, 'PW1.out', true], [200, 'PW1.genon', true]],
+  'S14-6|3': [[0, 'RD1.on', true], [1, 'SP7.v', 25], [1, 'SP8.v', 25], [20, 'SP7.v', 17]],
+  'S15-1|2': [...tap(1, 'PS1'), ...tap(200, 'PS2')],
+  'S15-3|3': [[1, 'PW1.out', true], [20, 'PW1.out', false], ...tap(40, 'PR1')],
+  'S15-5|1': [...tap(1, 'PS1'), [200, 'PW1.out', true], [230, 'PW1.genon', true]],
+  'S15-7|2': [...tap(1, 'PS1'), [200, 'PW1.out', true], [220, 'PW1.genon', true]],
+}

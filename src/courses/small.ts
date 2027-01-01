@@ -21,8 +21,12 @@ export interface Spec {
   check: { title: string; todo: string[]; why: string; seen: string | ((s: Sim, p: Project) => boolean); help?: string }[]
   cases: Case[]; cond?: Record<string, number>; pages?: boolean; skip?: string[]
 }
-/** "P1.y+ P1.y-"처럼 적은 일이 차례로 일어났는지 */
-export const inOrder = (s: Sim, list: string) => { let i = 0; const l = list.split(' '); for (const e of s.events) if (i < l.length && e.sig === l[i].slice(0, -1) && e.v === (l[i].slice(-1) === '+')) i++; return i >= l.length }
+/** "P1.y+ P1.y-"처럼 적은 일이 차례로 일어났는지. 같은 스캔에 일어난 일은 적힌 순서가 달라도 된다. */
+export const inOrder = (s: Sim, list: string) => {
+  const l = list.split(' '), ev = s.events; let i = 0
+  for (let a = 0, b = 0; a < ev.length && i < l.length; a = b) { while (b < ev.length && ev[b].t === ev[a].t) b++; const now = ev.slice(a, b); while (i < l.length) { const k = now.findIndex(e => e.sig === l[i].slice(0, -1) && e.v === (l[i].slice(-1) === '+')); if (k < 0) break; now.splice(k, 1); i++ } }
+  return i >= l.length
+}
 
 export function chain(no: number, part: string, eqs: Eq[], pool: Row[], pageNames: string[], specs: Spec[], skip: string[] = []): Lesson[] {
   const E = new Map(eqs.map(e => [e.id, e])), R = new Map(pool.map(r => [r[0], r])), out: Lesson[] = []
